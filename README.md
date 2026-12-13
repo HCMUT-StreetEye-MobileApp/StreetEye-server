@@ -46,6 +46,18 @@ Chuẩn bị tệp ngoài repo theo cấu trúc `backend/data/demo.json`. Với 
 2. Chọn DATA_MODE trên máy quản trị. Đặt MAPILLARY_ACCESS_TOKEN trong .env cục bộ. Chạy `npm run mapillary -- cues` rồi `npm run mapillary -- discover <cue_id>`. Kiểm tra thủ công nhánh rẽ, mốc và tác giả của ảnh đủ điều kiện trước khi chạy `npm run mapillary -- approve <cue_id> <image_id>`.
 3. Chạy `npm run mapillary:watch` trên máy quản trị để gia hạn URL ảnh đã duyệt mỗi 10 phút trong lúc tiến trình hoạt động. Dùng `-- --once` để chạy một lượt. Khi mất ảnh hoặc liên kết hết hạn, app dùng hướng dẫn chữ. Đừng lưu thumbnail Mapillary ngoại tuyến.
 
+## Theo dõi lỗi API
+
+Server ghi một dòng JSON `http.request` cho mỗi request, dùng tên thao tác OpenAPI, mã HTTP, thời gian xử lý, cờ hủy, cờ replay và mã lỗi. Dùng `X-Request-Id` để đối chiếu với P3. Không ghi URL, tọa độ, token, nội dung báo cáo hoặc ảnh vào log ứng dụng. Không đưa log thô từ nền tảng vào repo.
+
+Chọn khoảng thời gian và phiên bản đã chạy, xuất log ứng dụng dạng JSON từng dòng về máy rồi dùng PowerShell từ thư mục backend.
+
+```powershell
+Get-Content -Encoding utf8 .\server.log | npm.cmd run --silent metrics
+```
+
+Đọc riêng từng thao tác. `total` gồm cả lượt hủy, `completed` là số phản hồi đã gửi xong. `p95Ms` tính trên các lượt hoàn tất, không bao gồm thời gian chờ mạng hoặc khởi động trước khi request tới Express. `http5xx / completed` phản ánh tỷ lệ lỗi server khi mẫu khác 0. Phân tích 4xx, 429, hủy và replay riêng. `ignored` đếm các dòng có http.request nhưng không lọc được thành thao tác API. Lượt gửi lại không phải người dùng mới. Lỗi mạng không tới server phải đối chiếu với số liệu do P3 thu trên thiết bị.
+
 ## Kiểm tra thay đổi
 
 ### Render Free

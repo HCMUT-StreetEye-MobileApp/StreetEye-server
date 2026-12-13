@@ -10,6 +10,7 @@ import type { AppConfig } from './config/env.js';
 import type { DatabaseCheck } from './modules/health/health.service.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { errorHandler, notFound } from './http/errors.js';
+import { monitor } from './http/monitor.js';
 import { logger, type Logger } from './shared/logger.js';
 import openapi from './docs/openapi.json' with { type: 'json' };
 import { authRoutes } from './modules/auth/auth.routes.js';
@@ -31,6 +32,7 @@ export function createApp(config: AppConfig, checkDatabase: DatabaseCheck, log: 
     response.set('X-Request-Id', response.locals.requestId);
     next();
   });
+  app.use(monitor(log));
   app.use(cors({
     origin: config.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean),
     exposedHeaders: ['X-Request-Id','Idempotency-Replayed','Retry-After'],

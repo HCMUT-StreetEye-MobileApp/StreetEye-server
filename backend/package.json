@@ -10,6 +10,7 @@
   "scripts": {
     "offline:smoke": "npm run build && node scripts/contribution-smoke.mjs",
     "deploy:smoke": "node scripts/deploy-smoke.mjs",
+    "metrics": "node scripts/metrics.mjs",
     "mapillary": "node --import tsx src/db/mapillary-cli.ts",
     "mapillary:watch": "node scripts/watch-mapillary.mjs",
     "dev": "node --watch --import tsx src/server.ts",

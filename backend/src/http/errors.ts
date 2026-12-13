@@ -27,6 +27,7 @@ export function errorHandler(log: Logger): ErrorRequestHandler {
     } else if (bodyError?.type === 'charset.unsupported' || bodyError?.type === 'encoding.unsupported') {
       status = 415; code = 'UNSUPPORTED_ENCODING'; message = 'Unsupported request body encoding.';
     }
+    response.locals.errorCode=code;
     if (status >= 500) log('http.unexpected_error', { requestId: response.locals.requestId });
     if (status === 429) response.set('Retry-After','60');
     if (status === 401 && !response.hasHeader('WWW-Authenticate')) response.set('WWW-Authenticate', 'Bearer realm="StreetEye"');
