@@ -31,12 +31,13 @@ export function createApp(config: AppConfig, checkDatabase: DatabaseCheck, log: 
   app.use((_request, response, next) => {
     response.locals.requestId = randomUUID();
     response.set('X-Request-Id', response.locals.requestId);
+    if(config.RENDER_GIT_COMMIT) response.set('X-StreetEye-Revision',config.RENDER_GIT_COMMIT);
     next();
   });
   app.use(monitor(log));
   app.use(cors({
     origin: config.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean),
-    exposedHeaders: ['X-Request-Id','Idempotency-Replayed','Retry-After'],
+    exposedHeaders: ['X-Request-Id','X-StreetEye-Revision','Idempotency-Replayed','Retry-After'],
   }));
   app.use(express.json({ limit: '1mb' }));
   app.use('/health', healthRoutes(checkDatabase));

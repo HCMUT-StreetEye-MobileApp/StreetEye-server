@@ -33,6 +33,8 @@
     "auth:smoke": "node --import tsx src/db/auth-smoke.ts",
     "auth:live": "node --import tsx src/db/auth-live-smoke.ts",
     "integration:live": "node --import tsx src/db/auth-live-smoke.ts --with-report",
+    "auth:render": "node --import tsx src/db/auth-live-smoke.ts --render",
+    "report:evidence": "node scripts/report-evidence.mjs",
     "test": "node --import tsx --test tests/*.test.ts",
     "check": "npm run typecheck && npm test && npm run build"
   },

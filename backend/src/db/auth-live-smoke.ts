@@ -84,9 +84,10 @@ async function main() {
   const config = parseEnv(process.env);
   const cleanupRun = process.argv[2] === '--cleanup-run' ? process.argv[3] : undefined;
   const withReport=process.argv.length===3 && process.argv[2]==='--with-report';
+  const render=process.argv.length===3 && process.argv[2]==='--render';
   if(withReport && (config.DATA_MODE!=='demo'||!config.DATABASE_URL)) throw new SmokeError('Integration test requires demo mode and DATABASE_URL.');
-  if (!withReport && process.argv.length > 2 && (!cleanupRun || !z.uuid().safeParse(cleanupRun).success || process.argv.length !== 4)) {
-    throw new SmokeError('Use no arguments, --with-report or --cleanup-run <run UUID>.');
+  if (!withReport && !render && process.argv.length > 2 && (!cleanupRun || !z.uuid().safeParse(cleanupRun).success || process.argv.length !== 4)) {
+    throw new SmokeError('Use no arguments, --render, --with-report or --cleanup-run <run UUID>.');
   }
   const admin = new Client(connectionSettings(config, migrationUrl(config)));
   admin.on('error', () => {});
@@ -123,13 +124,19 @@ async function main() {
       if (await database.check() !== 'up') throw new SmokeError('Runtime database is not ready.');
       const runtime = await database.pool!.query('SELECT current_user AS role');
       if (runtime.rows[0].role !== 'streeteye_backend') throw new SmokeError('Live test requires the restricted runtime DATABASE_URL.');
-      await new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(0, '127.0.0.1', resolve);
-      });
-      const address = server.address();
-      assert.ok(address && typeof address !== 'string');
-      const meUrl = `http://127.0.0.1:${address.port}/api/v1/me`;
+      let meUrl='https://streeteye-api.onrender.com/api/v1/me';
+      if(!render){
+        await new Promise<void>((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(0, '127.0.0.1', resolve);
+        });
+        const address = server.address();
+        assert.ok(address && typeof address !== 'string');
+        meUrl = `http://127.0.0.1:${address.port}/api/v1/me`;
+      } else {
+        const health=await fetch(new URL('/health/ready',meUrl),{redirect:'error',signal:AbortSignal.timeout(90000)});
+        if(!health.ok) throw new SmokeError('Render readiness failed.');
+      }
       console.log(JSON.stringify({ liveAuth: 'started', runId }));
       signupAttempted = true;
       const signup = await authRequest('/signup', { method: 'POST', body: JSON.stringify({ data: { [marker]: runId, role: 'maintainer' } }) });
@@ -152,7 +159,7 @@ async function main() {
         issuedSecondsAgo: typeof claims.iat === 'number' ? now - claims.iat : null,
       } }));
       async function me(token: string, expected: number) {
-        const response = await fetch(meUrl, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+        const response = await fetch(meUrl, { redirect:'error',headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
         if (response.status !== expected) throw new SmokeError(`/me returned ${response.status}; expected ${expected}.`);
         return response;
       }
@@ -174,6 +181,12 @@ async function main() {
       assert.equal(refreshed.user.id, session.user.id);
       assert.deepEqual(await (await me(refreshed.access_token, 200)).json(), first);
       if(fixture) await exerciseReport(fixture,admin,meUrl,refreshed.access_token,first.contributor_id);
+      if(render){
+        const invalid=await fetch(new URL('reports',meUrl),{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
+          headers:{Authorization:'Bearer '+refreshed.access_token,'Content-Type':'application/json'},body:'{}'});
+        if(invalid.status!==422)throw new SmokeError('Expected 422 for an empty report on Render, received '+invalid.status+'.');
+        console.log(JSON.stringify({hostedAuth:true,invalidReport:invalid.status,requestId:invalid.headers.get('x-request-id')}));
+      }
       const logout = await authRequest('/logout?scope=local', { method: 'POST', headers: { Authorization: `Bearer ${refreshed.access_token}` } });
       if (!logout.ok) throw new SmokeError(`Logout failed (HTTP ${logout.status}).`);
       await me(refreshed.access_token, 401);

@@ -142,6 +142,13 @@ try{
  const expiredAck=(await post('reports',expiredObservation).expect(201)).body;
  assert.equal(expiredAck.hazard_id,null);
  assert.deepEqual(expiredAck.reason_codes,['NEEDS_REVIEW']);
+ stage='receipt evidence';
+ await db.query('RESET ROLE');
+ const evidence=await readFile(new URL('./report-evidence.sql',import.meta.url),'utf8');
+ const check=async eventId=>(await db.query(evidence,[rid,eventId,'demo'])).rows[0];
+ const stats=await check(report.client_event_id);
+ assert.deepEqual([stats.reports,stats.receipts,stats.matches],[1,1,1]);
+ assert.equal((await check(randomUUID())).matches,0);
  console.log('Passed: contribution API, offline SQLite restart, replay, Post-Ride confirmation, late observations, parallel roads, snapshot replacement and expiry.');
 }catch(e){console.error('Failed at',stage,e.message);process.exitCode=1;}
 finally{await db.query('ROLLBACK');await db.end();}

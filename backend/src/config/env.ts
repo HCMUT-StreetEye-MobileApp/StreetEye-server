@@ -8,6 +8,7 @@ const optionalText = z.preprocess(
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  RENDER_GIT_COMMIT: optionalText.transform(value=>value && /^[0-9a-f]{40}$/.test(value)?value:undefined),
   HOST: z.string().trim().min(1).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),

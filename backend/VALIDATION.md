@@ -1,0 +1,57 @@
+# StreetEye · Nghiệm thu backend cho Assignment 3
+
+**Ngày 13/12/2026 · P5 · Môi trường demo**
+
+Máy Windows, Node.js 24, Express 5 và Supabase thật. Các ca kiểm tra HTTP chạy trên loopback và trên [API Render](https://streeteye-api.onrender.com/health/ready) theo từng môi trường ghi bên dưới. Chưa có APK Android 13 để kiểm thử trên thiết bị.
+
+## Kết quả có thể kiểm tra lại
+
+Chạy từ thư mục `backend`. Dùng Node.js 24, `npm ci` và thiết lập theo [README](../README.md). [GitHub Actions](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-server/actions/workflows/backend.yml) lưu kết quả build và test độc lập với máy phát triển. Các ca dùng Supabase thật chạy riêng, ngoài CI.
+
+| Lệnh hoặc tình huống | Kết quả mong đợi | Quan sát |
+| --- | --- | --- |
+| `npm run check` | Typecheck, test và build thành công | 63/63 đạt, có kiểm tra Postman với OpenAPI và lọc dữ liệu nhạy cảm khỏi log |
+| `npm run db:verify` | Schema, phân quyền, API sẵn sàng | 8 migration đã áp dụng, 0 chờ, 16 kiểm tra schema và 6 kiểm tra quyền đạt, readiness 200 |
+| `npm run db:refresh-demo` hai lần | Không nhân đôi điểm còn hạn | Thêm 4 đợt minh họa, chạy lại bỏ qua cả 4. Không thay lịch sử cũ |
+| `node scripts/catalog-smoke.mjs` | Phân trang, chi tiết, tuyến, cách ly dữ liệu và fallback | Đạt ở ĐHQG và Quận 10. Mỗi tuyến thử có 2 điểm mẫu, 1 mốc |
+| `npm run integration:live` trên loopback | Một danh tính, xác thực và biên nhận nhất quán | JWT Supabase ES256, 5 lượt /me đồng thời tạo 1 contributor, refresh 200, sau logout 401. Đọc tuyến 200, tạo 201, gửi lại 200, đọc lại 200. Rollback thành công và dọn 1 tài khoản thử |
+| `npm run offline:smoke` | Không nhân đôi báo cáo sau khi mở lại hàng đợi SQLite, giữ nội dung ban đầu | Đạt với client tham chiếu, cùng ID đổi nội dung nhận 409. Ca Post-Ride giữ thời gian quan sát, snapshot mới thay cache cũ |
+| Điểm tin cậy, ảnh, phân biệt điểm gần nhau | Một người không đủ kích hoạt. Thu hồi ảnh chặn truy cập. Không tự động gộp ca lệch ngang | Ca thử chuyển pending → active → disputed trên điểm active → resolved. Điểm hết hạn thử riêng trả expired. URL đã thu hồi trả 404. Mẫu cùng hướng dọc tuyến được gộp, mẫu lệch ngang và mẫu sai số lớn cần duyệt |
+| `node scripts/contribution-lock-smoke.mjs` | Hai lượt ghi cùng sự kiện không tạo hai kết quả | Lượt thứ hai chờ khóa, ghi sau khi lượt đầu rollback và nhận đúng biên nhận khi thử lại |
+| `node scripts/mapillary-live-smoke.mjs` và discover | Kiểm chứng nguồn, chỉ dùng ảnh phù hợp | Đọc được JPEG đối chứng. Hai mốc demo có 0 ứng viên phù hợp. Giữ chỉ dẫn chữ |
+| `node scripts/landmark-image-smoke.mjs` | Tách ảnh được phép dùng và fallback | Đạt với fixture hoàn tác, chưa chứng minh ảnh thực địa |
+
+### Mẫu số liệu vận hành
+
+Bản build production chạy trên loopback với TLS xác minh CA và tài khoản DB hạn chế. Tổng hợp log của đúng một lượt thử gồm 6 request, có 5 phản hồi 200, 1 phản hồi 401 chủ động thử thiếu token, 0 lỗi 5xx và 0 lượt hủy. Hai request snapshot ghi nhận p95 phía server 1001 ms. Cỡ mẫu quá nhỏ để kết luận hiệu năng hoặc tỷ lệ thành công ngoài thực tế. Hai request không tương đương hai người dùng.
+
+Mã request HTTP ở lượt tích hợp Auth trên loopback cho phép đối chiếu ba lần gọi theo thứ tự.
+
+| Tạo báo cáo | Phát lại | Đọc lại |
+| --- | --- | --- |
+| `c9ba4a24-2dce-4c9c-bef1-9586e75d9db9` | `c3973529-aba7-4437-817a-5024860c52c9` | `5a4a7b4f-a6b1-42cd-825e-3da24c7e522a` |
+
+### Kiểm tra HTTPS trên Render
+
+- [Swagger](https://streeteye-api.onrender.com/docs/) và [OpenAPI](https://streeteye-api.onrender.com/openapi.json) trả 200. Nội dung OpenAPI trùng với artifact của repo.
+- `npm run deploy:smoke -- https://streeteye-api.onrender.com` kiểm tra health, readiness và config đều trả 200. Thiếu token ở /me trả 401. Hai tuyến demo đều trả HTTP 200 với 2 điểm và 1 mốc mỗi tuyến. Lượt đo từ máy thử tới dịch vụ lần lượt là 810 ms và 705 ms. Đây là thời gian của hai request đơn lẻ.
+- Request ID kiểm tra readiness là `e7ad73bf-85bd-433d-a34e-cf1520d80815`. Hai request tuyến có mã `32a03ea6-5209-455b-a28e-5ab196bb4d04` và `d9d4e21a-c4c0-425e-bf84-51c91984a859`.
+- `npm run auth:render` dùng JWT thật. Năm request /me đồng thời trả về một contributor, refresh trả 200, report trống bị từ chối với 422 (request `41576351-8c46-46bd-8b41-780849eb5eea`), sau logout trả 401. Đã dọn tài khoản thử. Chưa ghi report hợp lệ từ APK lên Render.
+- Truy vấn đối chiếu biên nhận trên dữ liệu thử cho kết quả 1 report và 1 receipt khớp. Đổi mã sự kiện cho 0 kết quả. Hai UUID không tồn tại cho `matched=false` và exit code 1 theo thiết kế.
+
+## Điều kiện còn mở trước khi phát hành
+
+| Người phối hợp | Phép thử cần chạy | Minh chứng cần giữ |
+| --- | --- | --- |
+| P5 | Trước khi nộp bài, kiểm tra lại SHA deploy, điểm demo còn hạn và phản hồi sau khi service ngủ | URL công khai, commit deploy, kết quả readiness và hai tuyến, thời gian khởi động lại |
+| P1, P3, P4 | Cài APK trên Android 13, tắt server phát triển, mở hai tuyến, thử mất mạng và đổi tuyến | Phiên bản APK, video hoặc ảnh màn hình có mốc và trạng thái khi thiếu ảnh. Kiểm tra hết hạn cache và không ghi đè bằng tuyến cũ |
+| P2, P4, P5 | Báo nhanh, tắt mạng, mở lại app, gửi lại cùng payload, xác nhận hoặc bỏ qua sau chuyến. Thử từ chối quyền GPS | Trạng thái hàng đợi và phản hồi, mã request, kết quả kiểm tra DB. Mục bỏ qua không có report |
+| P2, P3, P5 | Đối chiếu sự kiện trong app với HTTP theo lần thử và khoảng giờ, phân loại 4xx, 5xx, hủy, replay | Tổng lượt, mẫu số, số lỗi, p95, phiên bản, giới hạn mẫu và quyết định cải tiến. Ẩn thông tin cá nhân |
+| Nhóm và P5 | Xác minh nguồn khảo sát, hướng rẽ và quyền sử dụng ảnh trước khi chuyển sang pilot | Manifest, ngày, người rà soát, nguồn và ghi công. Nếu chưa có thì ghi rõ demo trong báo cáo |
+
+### Chứng minh một report từ APK được lưu
+
+1. Dùng bản APK trỏ tới HTTPS khi server phát triển đã tắt. Gửi một report demo. Ghi lại `client_event_id` từ thiết bị, `report_id` từ biên nhận và `X-Request-Id` cho từng lần gửi. Bảo quản ID đầy đủ trong hồ sơ nội bộ.
+2. Mở lại app bằng cùng phiên, đọc `GET /api/v1/reports/{report_id}`. Kiểm tra `receipt.report_id` và `observation.client_event_id`. Gửi lại nguyên payload và xác nhận HTTP 200 cùng `Idempotency-Replayed: true`.
+3. Từ máy quản trị đã build, đặt đúng DATA_MODE. Chạy `npm run report:evidence -- <report_id> <client_event_id>`. Lệnh chỉ đọc, đối chiếu dấu vân tay dữ liệu và biên nhận. Cần `matched=true`, `reports=1`, `receipts=1`, `matches=1`. Không dùng ID từ bài thử rollback.
+4. Ghi kết quả thực tế và lỗi vào hồ sơ thử nghiệm của P4. Chốt commit backend và tag tương ứng bản APK sau nghiệm thu. Chưa tính kiểm thử tích hợp di động là hoàn tất khi chưa có kết quả trên thiết bị.

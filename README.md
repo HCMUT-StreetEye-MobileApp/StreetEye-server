@@ -1,5 +1,11 @@
 # StreetEye API
 
+[Kết quả kiểm thử và hướng dẫn nghiệm thu trên APK](backend/VALIDATION.md)
+
+**API demo cho Android** · [https://streeteye-api.onrender.com](https://streeteye-api.onrender.com/health/ready) · [Swagger UI](https://streeteye-api.onrender.com/docs/) · [OpenAPI JSON](https://streeteye-api.onrender.com/openapi.json)
+
+Đặt base URL là `https://streeteye-api.onrender.com`. Các route nghiệp vụ bắt đầu bằng `/api/v1`. Dùng `data_mode=demo` khi API yêu cầu. Không thêm `/health/ready` hoặc `/docs` vào base URL.
+
 Service cho ứng dụng Android StreetEye. Express 5 xử lý HTTP, TypeScript kiểm tra kiểu, `pg` gọi PostgreSQL/PostGIS trên Supabase. Supabase Auth cấp JWT. Backend kiểm tra chữ ký, phiên và quyền contributor trong DB. Dữ liệu demo ở ĐHQG TP.HCM và Quận 10 là dữ liệu tổng hợp.
 
 ## Chạy từ repo
@@ -77,5 +83,7 @@ Tạo Blueprint từ [render.yaml](render.yaml) tại thư mục gốc repo nhá
 Giữ `DIRECT_URL`, khóa quản trị và token Mapillary trên máy quản trị. Render cấp PORT. Sau khi deploy, chạy từ backend `npm run deploy:smoke -- https://<host-thật>` để kiểm tra readiness, chặn phiên thiếu JWT và tuyến ở cả hai vùng. Chỉ đưa origin đã kiểm tra vào bản APK. Dịch vụ [Free có thể ngủ sau 15 phút](https://render.com/docs/free). Hiển thị trạng thái chờ khi mở app, cho thử lại với cùng khóa sự kiện nếu mất phản hồi. Job định kỳ trong server dừng khi service ngủ.
 
 ### CI
+
+Header `X-StreetEye-Revision` lấy SHA từ [môi trường Render](https://render.com/docs/environment-variables). Để đối chiếu phiên bản chạy `npm run deploy:smoke -- https://streeteye-api.onrender.com <SHA-40-ký-tự>`. Lệnh `npm run auth:render` trên máy quản trị kiểm tra đăng nhập khách, refresh, phản hồi khi gửi report trống và logout trên đúng dịch vụ này. Tài khoản thử được dọn sau lượt kiểm tra.
 
 [GitHub Actions](.github/workflows/backend.yml) chạy cài đặt từ lockfile, typecheck, test, build và so sánh OpenAPI khi push main hoặc mở PR. Không dùng thông tin Supabase trong CI. Kết quả chạy với dịch vụ thật cần ghi riêng. Mỗi đợt phát hành ghi commit backend cùng phiên bản APK sau khi kiểm thử tích hợp.

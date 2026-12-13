@@ -9,7 +9,9 @@ async function check(path,body,expected=200){
   const res=await fetch(target.origin+path,{redirect:'error',signal:AbortSignal.timeout(90000),
     ...(body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});
   const requestId=res.headers.get('x-request-id');
-  console.log(JSON.stringify({path,status:res.status,requestId,ms:Math.round(performance.now()-start)}));
+  const revision=res.headers.get('x-streeteye-revision');
+  console.log(JSON.stringify({path,status:res.status,requestId,revision,ms:Math.round(performance.now()-start)}));
+  if(process.argv[3]) assert.equal(revision,process.argv[3],'Unexpected deployed revision');
   assert.equal(res.status,expected);
   assert.ok(requestId);
   return res.json();
