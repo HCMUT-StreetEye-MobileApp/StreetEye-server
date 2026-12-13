@@ -30,6 +30,14 @@ Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.
 - Import [Postman Collection](backend/data/StreetEye.postman_collection.json). Đặt biến môi trường cục bộ `baseUrl`, `accessToken`. Chạy nhóm 01 rồi 02 trên DB demo. Nhóm 02 ghi dữ liệu. Nhóm 03 thao tác riêng với JPEG tối đa 2 MiB, `photoKey` UUID và URL ảnh đã duyệt còn hạn. Không xuất môi trường chứa token.
 - Tham khảo [tuyến và tọa độ mẫu](backend/data/demo.json). Sau build, chạy `node scripts/catalog-smoke.mjs`, `npm run offline:smoke` và `node scripts/contribution-lock-smoke.mjs` lần lượt trên demo. `npm run auth:live` cần `SUPABASE_PUBLISHABLE_KEY`, tạo và dọn tài khoản thử. Không chạy các lệnh thử ghi này trên dữ liệu thực.
 
+## Dữ liệu khảo sát và ảnh mốc
+
+Chuẩn bị tệp ngoài repo theo cấu trúc `backend/data/demo.json`. Với pilot, dùng `mode=pilot`, mã vùng riêng, polygon và tuyến đã xác nhận, vị trí từng điểm, nguồn truy vết được trong `source_ref`, thời gian ISO UTC trong `surveyed_at` và `SEED_MAINTAINER_ID` của người phụ trách. Kiểm tra thời hạn 24 giờ tính từ ngày khảo sát. Không đổi ngày để làm mới dữ liệu thật.
+
+1. Thử `npm run db:seed:preview -- <manifest.json>`. Lệnh dùng DB thật rồi rollback. Kiểm tra lại nguồn, vị trí, góc hướng và quyền dùng ảnh trước khi chạy `npm run db:seed -- <manifest.json>`.
+2. Chọn DATA_MODE trên máy quản trị. Đặt MAPILLARY_ACCESS_TOKEN trong .env cục bộ. Chạy `npm run mapillary -- cues` rồi `npm run mapillary -- discover <cue_id>`. Kiểm tra thủ công nhánh rẽ, mốc và tác giả của ảnh đủ điều kiện trước khi chạy `npm run mapillary -- approve <cue_id> <image_id>`.
+3. Chạy `npm run mapillary:watch` trên máy quản trị để gia hạn URL ảnh đã duyệt mỗi 10 phút trong lúc tiến trình hoạt động. Dùng `-- --once` để chạy một lượt. Khi mất ảnh hoặc liên kết hết hạn, app dùng hướng dẫn chữ. Đừng lưu thumbnail Mapillary ngoại tuyến.
+
 ## Kiểm tra thay đổi
 
 ### Render Free

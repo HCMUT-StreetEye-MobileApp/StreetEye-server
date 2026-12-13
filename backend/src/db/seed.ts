@@ -19,8 +19,9 @@ const region=z.object({
 async function main(){
   const cfg=parseEnv(process.env);
   const refresh=process.argv[2]==='--refresh-demo';
+  const preview=process.argv[2]==='--preview';
   if(refresh && (cfg.DATA_MODE!=='demo' || process.argv.length!==3)) throw Error('Only the built-in demo can be refreshed in demo mode');
-  const path=refresh?'data/demo.json':process.argv[2]??'data/demo.json';
+  const path=refresh?'data/demo.json':process.argv[preview?3:2]??'data/demo.json';
   const manifest=z.object({mode:z.enum(['demo','pilot']),regions:z.array(region).min(1)}).parse(JSON.parse(await readFile(path,'utf8')));
   const db=new Client(connectionSettings(cfg,migrationUrl(cfg)));
   const {mode}=manifest;
@@ -38,13 +39,13 @@ async function main(){
         if(existing.rows[0].manifest_hash!==digest) throw Error('Changed seed region: review a versioned update first');
         if(!refresh){skipped++; continue;}
       } else {
-      if(refresh) throw Error('Run db:seed before refreshing demo points');
-      await db.query(`INSERT INTO streeteye_private.seed_regions(mode,region_key,source_ref,manifest_hash,surveyed_at,boundary,sample_route)
-        VALUES($1,$2,$3,$4,$5,extensions.st_geomfromgeojson($6::text),extensions.st_geomfromgeojson($7::text))`,[mode,r.key,r.source_ref,digest,r.surveyed_at,JSON.stringify(r.boundary),JSON.stringify(r.route)]);
-      const points=[...r.hazards,...r.landmarks].map(row=>row.position);
-      const coverage=await db.query(`SELECT bool_and(extensions.st_covers(boundary,extensions.st_setsrid(extensions.st_makepoint((p->>0)::float8,(p->>1)::float8),4326))) ok
-        FROM streeteye_private.seed_regions CROSS JOIN jsonb_array_elements($3::jsonb) p WHERE mode=$1 AND region_key=$2`,[mode,r.key,JSON.stringify(points)]);
-      if(!coverage.rows[0].ok) throw Error('Point outside seed region');
+        if(refresh) throw Error('Run db:seed before refreshing demo points');
+        await db.query(`INSERT INTO streeteye_private.seed_regions(mode,region_key,source_ref,manifest_hash,surveyed_at,boundary,sample_route)
+          VALUES($1,$2,$3,$4,$5,extensions.st_geomfromgeojson($6::text),extensions.st_geomfromgeojson($7::text))`,[mode,r.key,r.source_ref,digest,r.surveyed_at,JSON.stringify(r.boundary),JSON.stringify(r.route)]);
+        const points=[...r.hazards,...r.landmarks].map(row=>row.position);
+        const coverage=await db.query(`SELECT bool_and(extensions.st_covers(boundary,extensions.st_setsrid(extensions.st_makepoint((p->>0)::float8,(p->>1)::float8),4326))) ok
+          FROM streeteye_private.seed_regions CROSS JOIN jsonb_array_elements($3::jsonb) p WHERE mode=$1 AND region_key=$2`,[mode,r.key,JSON.stringify(points)]);
+        if(!coverage.rows[0].ok) throw Error('Point outside seed region');
       }
       let actor=process.env.SEED_MAINTAINER_ID;
       if(mode==='demo' && !actor){
@@ -92,7 +93,8 @@ async function main(){
       }
       imported++;
     }
-    await db.query('COMMIT'); console.log(refresh?{mode,renewed,skipped}:{mode,imported,skipped});
+    await db.query(preview?'ROLLBACK':'COMMIT');
+    console.log(preview?{mode,wouldImport:imported,skipped,rolledBack:true}:refresh?{mode,renewed,skipped}:{mode,imported,skipped});
   } finally {await db.end();}
 }
 main().catch(e=>{console.error('Seed failed; uncommitted changes rolled back.',e.code??(e.constructor===Error?e.message:'Invalid manifest/configuration'));process.exitCode=1;});
