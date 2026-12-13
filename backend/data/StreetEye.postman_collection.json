@@ -1,0 +1,548 @@
+{
+  "info": {
+    "name": "StreetEye | Demo API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Chỉ chạy với DATA_MODE=demo. Các lệnh ghi tạo dữ liệu thật trong lớp demo. Đặt accessToken trong môi trường cục bộ. Chạy nhóm ảnh thủ công."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3000"
+    },
+    {
+      "key": "hazardId",
+      "value": ""
+    },
+    {
+      "key": "landmarkId",
+      "value": ""
+    },
+    {
+      "key": "reportId",
+      "value": ""
+    },
+    {
+      "key": "photoNo",
+      "value": "1"
+    },
+    {
+      "key": "expires",
+      "value": ""
+    },
+    {
+      "key": "key",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Đọc công khai",
+      "item": [
+        {
+          "name": "Liveness",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Readiness",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health/ready",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cấu hình",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/config",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tuyến ĐHQG",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/route-snapshots",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data_mode\": \"demo\",\n  \"geometry\": {\n    \"type\": \"LineString\",\n    \"coordinates\": [\n      [\n        106.798,\n        10.88\n      ],\n      [\n        106.8,\n        10.88\n      ],\n      [\n        106.8,\n        10.882\n      ]\n    ]\n  },\n  \"route_revision\": \"demo-v1\",\n  \"offline\": true,\n  \"maneuvers\": [\n    {\n      \"maneuver_id\": \"turn\",\n      \"location\": {\n        \"longitude\": 106.8,\n        \"latitude\": 10.88\n      },\n      \"approach_bearing\": 90,\n      \"exit_bearing\": 0\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('landmarkId', pm.response.json().turn_cues[0].cue.landmark_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mốc rẽ",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/landmarks/{{landmarkId}}?data_mode=demo",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sách ĐHQG",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/hazards?data_mode=demo&min_longitude=106.797&min_latitude=10.877&max_longitude=106.803&max_latitude=10.883&limit=10",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('hazardId', pm.response.json().hazards[0].hazard_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chi tiết điểm",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/hazards/{{hazardId}}?data_mode=demo",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · Phiên Supabase và ghi demo",
+      "item": [
+        {
+          "name": "Hồ sơ",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/me",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tạo báo cáo",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/reports",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data_mode\": \"demo\",\n  \"source\": \"manual\",\n  \"classification_method\": \"chosen\",\n  \"hazard_type\": \"flood\",\n  \"client_event_id\": \"{{eventId}}\",\n  \"observed_at\": \"{{observed}}\",\n  \"position\": {\n    \"longitude\": 106.8015,\n    \"latitude\": 10.8815\n  },\n  \"accuracy_m\": 3,\n  \"heading_deg\": 45\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('eventId', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('observed', new Date().toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('reportId', pm.response.json().report_id);",
+                  "pm.collectionVariables.set('hazardId', pm.response.json().hazard_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gửi lại nguyên bản",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/reports",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data_mode\": \"demo\",\n  \"source\": \"manual\",\n  \"classification_method\": \"chosen\",\n  \"hazard_type\": \"flood\",\n  \"client_event_id\": \"{{eventId}}\",\n  \"observed_at\": \"{{observed}}\",\n  \"position\": {\n    \"longitude\": 106.8015,\n    \"latitude\": 10.8815\n  },\n  \"accuracy_m\": 3,\n  \"heading_deg\": 45\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cùng report', () => pm.expect(pm.response.json().report_id).to.eql(pm.collectionVariables.get('reportId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xung đột nội dung",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/reports",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data_mode\": \"demo\",\n  \"source\": \"manual\",\n  \"classification_method\": \"chosen\",\n  \"hazard_type\": \"flood\",\n  \"client_event_id\": \"{{eventId}}\",\n  \"observed_at\": \"{{observed}}\",\n  \"position\": {\n    \"longitude\": 106.8015,\n    \"latitude\": 10.8815\n  },\n  \"accuracy_m\": 3,\n  \"heading_deg\": 45,\n  \"severity\": \"high\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đọc lại báo cáo",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/{{reportId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xác nhận điểm của báo cáo",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/hazards/{{hazardId}}/verifications",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data_mode\": \"demo\",\n  \"result\": \"still_present\",\n  \"position\": {\n    \"longitude\": 106.8015,\n    \"latitude\": 10.8815\n  },\n  \"accuracy_m\": 4,\n  \"observed_at\": \"{{observed}}\",\n  \"client_event_id\": \"{{eventId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('eventId', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('observed', new Date().toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · Ảnh thủ công",
+      "item": [
+        {
+          "name": "Chọn JPEG mới, đặt photoKey UUID trước khi gửi",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/reports/{{reportId}}/photos",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/jpeg"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{photoKey}}"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": null
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ảnh riêng",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/reports/{{reportId}}/photos/{{photoNo}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ảnh đã duyệt, điền tham số từ URL còn hạn",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/evidence/{{reportId}}/{{photoNo}}?expires={{expires}}&key={{key}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

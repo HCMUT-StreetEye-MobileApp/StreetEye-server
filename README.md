@@ -1,0 +1,35 @@
+# StreetEye API
+
+Service cho ứng dụng Android StreetEye. Express 5 xử lý HTTP, TypeScript kiểm tra kiểu, `pg` gọi PostgreSQL/PostGIS trên Supabase. Supabase Auth cấp JWT. Backend kiểm tra chữ ký, phiên và quyền contributor trong DB. Dữ liệu demo ở ĐHQG TP.HCM và Quận 10 là dữ liệu tổng hợp.
+
+## Chạy từ repo
+
+Dùng Node.js 24 và npm. Trong PowerShell có thể dùng `npm.cmd` thay cho `npm`.
+
+```sh
+cd backend
+npm ci
+npm run check
+npm run dev
+```
+
+Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.0.1:3000/docs/) hoặc [OpenAPI](backend/src/docs/openapi.json). Khi thiếu DB, `GET /health` vẫn kiểm tra tiến trình, còn `GET /health/ready` chưa sẵn sàng. Chạy `npm run mock` trên cổng 3001 khi chỉ cần dữ liệu giả. Build thật dùng `npm run build` rồi `npm start`.
+
+## Kết nối Supabase
+
+1. Sao chép `backend/.env.example` thành `backend/.env` nếu máy chưa có file. Đặt `SUPABASE_URL` là HTTPS origin, bật Anonymous Sign-ins nếu dùng phiên khách. Dùng khóa ký ES256/RS256. Giữ đồng hồ tự đồng bộ.
+2. Máy quản trị dùng `DIRECT_URL` session pooler 5432. Mã hóa ký tự đặc biệt trong mật khẩu theo URL. Giữ `DB_SSL=verify-full`, đặt `DB_SSL_CA_PATH=certs/server-ca.crt` nếu cần CA của dự án. Không thêm tham số SSL vào URL.
+3. Với DB mới, chạy `npm run db:status`, `npm run db:dry-run`, kiểm tra thay đổi rồi `npm run db:migrate`. Lần đầu cấp role, đặt URL pooler 6543 trong `DATABASE_URL` theo mẫu rồi dùng `npm run db:runtime` để cập nhật login hạn chế trong .env. Với DB đã cấp role, dùng URL hạn chế sẵn có. Chạy `npm run db:verify` và `npm run db:ready`.
+4. Chọn `DATA_MODE=demo`, chạy `npm run db:seed` một lần. Sau 24 giờ, chạy `npm run db:refresh-demo` trước lượt demo mới. Lệnh chỉ thêm đợt mới cho điểm mẫu hết hạn, không thay mốc rẽ hoặc sửa lịch sử. Cùng manifest và điểm còn hạn sẽ được bỏ qua. Mẫu ở trạng thái pending, chưa đủ bằng chứng để cảnh báo bằng giọng nói.
+
+## Tích hợp Android
+
+- Trỏ base URL tới host chạy API. Emulator Android mặc định có thể dùng `http://10.0.2.2:3000` khi cấu hình debug cho phép. Bản phát hành dùng HTTPS. Lấy access token từ Supabase Auth phía app, truyền `Authorization: Bearer <access_token>` cho `/me`, báo cáo, ảnh riêng và xác nhận. Không dùng publishable key thay access token.
+- Đọc `GET /api/v1/config`. P1 cung cấp tuyến GeoJSON và hướng rẽ cho `POST /api/v1/route-snapshots`. Tọa độ theo thứ tự kinh độ, vĩ độ. StreetEye trả hazard và cue dọc tuyến. Việc tính đường đi thuộc phía bản đồ. P3 chỉ cảnh báo khi đủ điều kiện và chưa hết hạn.
+- P2/P4 tạo UUID cho mỗi sự kiện trước khi lưu cục bộ. Gửi `POST /api/v1/reports` hoặc `POST /api/v1/hazards/{hazard_id}/verifications`. Giữ nguyên UUID, thời điểm quan sát, payload và chủ phiên khi thử lại. 201 tạo mới, 200 phát lại biên nhận, 409 xung đột nội dung. Đọc lại qua `GET /api/v1/reports/{report_id}`. Biên nhận thành công có thể kèm `needs_review`.
+- Import [Postman Collection](backend/data/StreetEye.postman_collection.json). Đặt biến môi trường cục bộ `baseUrl`, `accessToken`. Chạy nhóm 01 rồi 02 trên DB demo. Nhóm 02 ghi dữ liệu. Nhóm 03 thao tác riêng với JPEG tối đa 2 MiB, `photoKey` UUID và URL ảnh đã duyệt còn hạn. Không xuất môi trường chứa token.
+- Tham khảo [tuyến và tọa độ mẫu](backend/data/demo.json). Sau build, chạy `node scripts/catalog-smoke.mjs`, `npm run offline:smoke` và `node scripts/contribution-lock-smoke.mjs` lần lượt trên demo. `npm run auth:live` cần `SUPABASE_PUBLISHABLE_KEY`, tạo và dọn tài khoản thử. Không chạy các lệnh thử ghi này trên dữ liệu thực.
+
+## Kiểm tra thay đổi
+
+[GitHub Actions](.github/workflows/backend.yml) chạy cài đặt từ lockfile, typecheck, test, build và so sánh OpenAPI khi push main hoặc mở PR. Không dùng thông tin Supabase trong CI. Kết quả chạy với dịch vụ thật cần ghi riêng. Mỗi đợt phát hành ghi commit backend cùng phiên bản APK sau khi kiểm thử tích hợp.

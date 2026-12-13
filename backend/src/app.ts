@@ -42,7 +42,7 @@ export function createApp(config: AppConfig, checkDatabase: DatabaseCheck, log: 
   app.use('/api/v1', catalogRoutes(pool,config.DATA_MODE));
   app.get('/openapi.json', (_request, response) => { response.json(openapi); });
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, {
-    customSiteTitle: 'StreetEye API — BE-05 Auth + BE-04 business contract',
+    customSiteTitle: 'StreetEye API — ' + openapi.info.version,
     swaggerOptions: { validatorUrl: null, supportedSubmitMethods: ['get','post'] },
   }));
   app.use(notFound);

@@ -5,6 +5,14 @@
 
 # Local notes, handoff documents and editor settings.
 *.md
+!/README.md
+!/AI_ASSISTANCE.md
+!/.github/
+/.github/*
+!/.github/workflows/
+!/.github/workflows/backend.yml
+!/render.yaml
+!/backend/VALIDATION.md
 .vscode/
 .idea/
 Thumbs.db
