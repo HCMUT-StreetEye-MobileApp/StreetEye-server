@@ -15,6 +15,16 @@ async function main() {
   }, database.pool));
   server.requestTimeout = 15000;
   server.headersTimeout = 10000;
+  let decayRunning=false;
+  async function refreshScores(){
+    if(decayRunning||!database.pool) return;
+    decayRunning=true;
+    try { await database.pool.query('SELECT streeteye_private.decay_batch()'); }
+    catch { logger('score.decay_failed'); }
+    finally { decayRunning=false; }
+  }
+  // A sleeping web service can miss timer ticks. Catch up one bounded batch before serving.
+  await refreshScores();
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(config.PORT, config.HOST, () => {
@@ -24,14 +34,7 @@ async function main() {
   }).catch(async (error: unknown) => { await database.close(); throw error; });
 
   logger('server.started', { host: config.HOST, port: config.PORT, databaseConfigured: Boolean(config.DATABASE_URL) });
-  let decayRunning=false;
-  const decay=setInterval(async()=>{
-    if(decayRunning||!database.pool) return;
-    decayRunning=true;
-    try { await database.pool.query('SELECT streeteye_private.decay_batch()'); }
-    catch { logger('score.decay_failed'); }
-    finally { decayRunning=false; }
-  },60_000);
+  const decay=setInterval(refreshScores,60_000);
   decay.unref();
   let stopping = false;
   const shutdown = () => {

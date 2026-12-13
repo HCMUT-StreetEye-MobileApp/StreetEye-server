@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import request from 'supertest';
 import sharp from 'sharp';
 import {Client} from 'pg';
@@ -36,6 +37,9 @@ const api=request(app), auth={Authorization:'Bearer a.b.c'};
 let stage='setup';
 try{
  await db.connect();await db.query('BEGIN');
+ if(process.argv.includes('--preview-matching')){
+   await db.query(await readFile(new URL('../migrations/008_parallel_road_matching.sql',import.meta.url),'utf8'));
+ }
  for(const id of ids){
    await db.query('INSERT INTO auth.users(id) VALUES($1)',[id]);
    await db.query('INSERT INTO public.contributors(contributor_id,auth_user_id) VALUES($1,$1)',[id]);
@@ -102,7 +106,8 @@ try{
  assert.equal(sensorAck.hazard_id,null);
  await post('reports',{...sensor,confirmed_at:'2000-01-01T00:00:00Z'}).expect(422);
  stage='matching';
- const fresh={...report,client_event_id:randomUUID(),observed_at:new Date().toISOString()};
+ // Use DB time to guarantee an observation later than the resolved episode.
+ const fresh={...report,client_event_id:randomUUID(),observed_at:(await db.query('SELECT clock_timestamp() AS t')).rows[0].t.toISOString()};
  const second=(await post('reports',fresh).expect(201)).body;assert.notEqual(second.hazard_id,hid);
  assert.ok(second.hazard_id);
  const delayed={...fresh,client_event_id:randomUUID(),observed_at:report.observed_at};
@@ -111,6 +116,20 @@ try{
  assert.deepEqual(delayedReceipt.reason_codes,['NEEDS_REVIEW']);
  assert.equal((await post('reports',{...fresh,client_event_id:randomUUID()}).expect(201)).body.hazard_id,second.hazard_id);
  assert.equal((await post('reports',{...fresh,client_event_id:randomUUID(),heading_deg:225}).expect(201)).body.hazard_id,null);
+ stage='parallel roads';
+ const nearby=async extra=>(await post('reports',{...fresh,client_event_id:randomUUID(),...extra}).expect(201)).body;
+ const along={longitude:106.80158,latitude:10.88158};
+ const parallel={longitude:106.80158,latitude:10.88142};
+ assert.equal((await nearby({position:along})).hazard_id,second.hazard_id);
+ for(const extra of [{position:parallel},{position:along,accuracy_m:9},{heading_deg:null}]){
+   const receipt=await nearby(extra);
+   assert.equal(receipt.hazard_id,null);
+   assert.equal(receipt.eligibility,'needs_review');
+   assert.deepEqual(receipt.reason_codes,['NEEDS_REVIEW']);
+ }
+ const poorAnchor={longitude:106.8019,latitude:10.8819};
+ assert.ok((await nearby({position:poorAnchor,accuracy_m:15})).hazard_id);
+ assert.equal((await nearby({position:poorAnchor})).hazard_id,null);
  await post('reports',{...fresh,client_event_id:randomUUID(),position:{longitude:0,latitude:0}}).expect(422);
  const stale=(await post('reports',{...fresh,client_event_id:randomUUID(),observed_at:'2020-01-01T00:00:00Z'}).expect(201)).body;
  assert.deepEqual(stale.reason_codes,['STALE_OBSERVATION']);
@@ -123,6 +142,6 @@ try{
  const expiredAck=(await post('reports',expiredObservation).expect(201)).body;
  assert.equal(expiredAck.hazard_id,null);
  assert.deepEqual(expiredAck.reason_codes,['NEEDS_REVIEW']);
- console.log('Passed: contribution API, offline SQLite restart, replay, Post-Ride confirmation, late observations, snapshot replacement and expiry.');
+ console.log('Passed: contribution API, offline SQLite restart, replay, Post-Ride confirmation, late observations, parallel roads, snapshot replacement and expiry.');
 }catch(e){console.error('Failed at',stage,e.message);process.exitCode=1;}
 finally{await db.query('ROLLBACK');await db.end();}

@@ -30,6 +30,14 @@ Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.
 - Import [Postman Collection](backend/data/StreetEye.postman_collection.json). Đặt biến môi trường cục bộ `baseUrl`, `accessToken`. Chạy nhóm 01 rồi 02 trên DB demo. Nhóm 02 ghi dữ liệu. Nhóm 03 thao tác riêng với JPEG tối đa 2 MiB, `photoKey` UUID và URL ảnh đã duyệt còn hạn. Không xuất môi trường chứa token.
 - Tham khảo [tuyến và tọa độ mẫu](backend/data/demo.json). Sau build, chạy `node scripts/catalog-smoke.mjs`, `npm run offline:smoke` và `node scripts/contribution-lock-smoke.mjs` lần lượt trên demo. `npm run auth:live` cần `SUPABASE_PUBLISHABLE_KEY`, tạo và dọn tài khoản thử. Không chạy các lệnh thử ghi này trên dữ liệu thực.
 
+## Xử lý bằng chứng
+
+Migration 008 giữ bán kính tìm ứng viên 20 m, cùng loại, còn hạn và chênh hướng tối đa 25°. Khi chỉ có một ứng viên, hai vị trí phải có sai số báo về tối đa 8 m mỗi điểm và độ lệch ngang theo cả hai hướng không quá 5 m. Nếu không chắc, server trả `needs_review` và không gắn hazard. Đây là ngưỡng thử nghiệm để giảm gộp nhầm đường song song. Chưa có bản đồ định danh từng đoạn đường để phân biệt đường sát nhau hoặc khác cao độ.
+
+Điểm exp-v1 lấy bằng chứng hợp lệ mới nhất của từng người, giảm trọng số theo thời gian và sai số GPS. Từ hai người ủng hộ và 60 điểm mới chuyển active. Một phiếu đã hết không tự ẩn điểm active. Hết hạn bằng chứng khác với có xác nhận đã xử lý. Mỗi lượt khởi động server và mỗi phút có một lần thử tính lại tối đa 50 điểm đến hạn. DB giới hạn tần suất tính theo từng điểm và khóa job chạy đồng thời.
+
+Ảnh của báo cáo chỉ công khai sau khi quản trị viên kiểm tra nội dung và duyệt. URL có hạn, thu hồi duyệt sẽ chặn lần tải kế tiếp. Kiểm thử `npm run offline:smoke` bao gồm việc thu hồi ảnh, chuyển trạng thái, báo cáo đến muộn và đường song song trong giao dịch rollback.
+
 ## Dữ liệu khảo sát và ảnh mốc
 
 Chuẩn bị tệp ngoài repo theo cấu trúc `backend/data/demo.json`. Với pilot, dùng `mode=pilot`, mã vùng riêng, polygon và tuyến đã xác nhận, vị trí từng điểm, nguồn truy vết được trong `source_ref`, thời gian ISO UTC trong `surveyed_at` và `SEED_MAINTAINER_ID` của người phụ trách. Kiểm tra thời hạn 24 giờ tính từ ngày khảo sát. Không đổi ngày để làm mới dữ liệu thật.
