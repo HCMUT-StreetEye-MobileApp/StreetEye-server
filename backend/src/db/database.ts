@@ -45,5 +45,8 @@ export function connectionSettings(config: AppConfig, connectionString: string):
   if (config.DB_SSL === 'verify-full' && config.DB_SSL_CA_PATH) {
     settings.ssl = { rejectUnauthorized: true, ca: readFileSync(config.DB_SSL_CA_PATH, 'utf8') };
   }
+  if (config.DB_SSL === 'verify-full' && config.DB_SSL_CA_PEM) {
+    settings.ssl = { rejectUnauthorized: true, ca: config.DB_SSL_CA_PEM };
+  }
   return settings;
 }

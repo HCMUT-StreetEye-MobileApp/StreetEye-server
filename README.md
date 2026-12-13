@@ -32,4 +32,18 @@ Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.
 
 ## Kiểm tra thay đổi
 
+### Render Free
+
+Tạo Blueprint từ [render.yaml](render.yaml) tại thư mục gốc repo nhánh main. Kết nối GitHub, chọn gói Free. Trong Dashboard nhập ba giá trị riêng cho service.
+
+| Biến | Nguồn |
+| --- | --- |
+| `DATABASE_URL` | URL transaction pooler của **streeteye_backend** đã được kiểm tra |
+| `SUPABASE_URL` | Origin HTTPS của dự án Supabase |
+| `DB_SSL_CA_PEM` | Toàn bộ nội dung chứng thư `backend/certs/server-ca.crt` gồm dòng BEGIN và END |
+
+Giữ `DIRECT_URL`, khóa quản trị và token Mapillary trên máy quản trị. Render cấp PORT. Sau khi deploy, chạy từ backend `npm run deploy:smoke -- https://<host-thật>` để kiểm tra readiness, chặn phiên thiếu JWT và tuyến ở cả hai vùng. Chỉ đưa origin đã kiểm tra vào bản APK. Dịch vụ [Free có thể ngủ sau 15 phút](https://render.com/docs/free). Hiển thị trạng thái chờ khi mở app, cho thử lại với cùng khóa sự kiện nếu mất phản hồi. Job định kỳ trong server dừng khi service ngủ.
+
+### CI
+
 [GitHub Actions](.github/workflows/backend.yml) chạy cài đặt từ lockfile, typecheck, test, build và so sánh OpenAPI khi push main hoặc mở PR. Không dùng thông tin Supabase trong CI. Kết quả chạy với dịch vụ thật cần ghi riêng. Mỗi đợt phát hành ghi commit backend cùng phiên bản APK sau khi kiểm thử tích hợp.

@@ -15,6 +15,7 @@ const schema = z.object({
   DIRECT_URL: optionalText,
   DB_SSL: z.enum(['verify-full', 'disable']).default('verify-full'),
   DB_SSL_CA_PATH: optionalText,
+  DB_SSL_CA_PEM: optionalText.transform(value=>value?.replace(/\\n/g,'\n')),
   DB_POOL_MAX: z.coerce.number().int().min(1).max(20).default(5),
   DB_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(3000),
   SUPABASE_URL: optionalText,
@@ -62,6 +63,10 @@ const schema = z.object({
   }
   if (value.DB_SSL === 'disable' && value.DB_SSL_CA_PATH) {
     context.addIssue({ code: 'custom', path: ['DB_SSL_CA_PATH'], message: 'A CA file requires DB_SSL=verify-full.' });
+  }
+  if (value.DB_SSL_CA_PEM && (value.DB_SSL_CA_PATH || value.DB_SSL !== 'verify-full'
+    || !/^-----BEGIN CERTIFICATE-----[\r\n]+[a-zA-Z0-9+/=\r\n]+-----END CERTIFICATE-----$/.test(value.DB_SSL_CA_PEM))) {
+    context.addIssue({code:'custom',path:['DB_SSL_CA_PEM'],message:'Use one PEM CA certificate with verify-full and leave DB_SSL_CA_PATH blank.'});
   }
 });
 
