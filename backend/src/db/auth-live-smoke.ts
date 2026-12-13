@@ -36,11 +36,57 @@ async function cleanup(admin: Client, runId: string) {
   } catch (error) { await admin.query('ROLLBACK'); throw error; }
 }
 
+// Only bind the contribution routes to this dedicated runtime transaction.
+// Auth and catalog requests still use the normal restricted pool.
+async function exerciseReport(client:Client,admin:Client,meUrl:string,token:string,owner:string) {
+  const eventId=randomUUID();
+  const body={client_event_id:eventId,data_mode:'demo',source:'manual',classification_method:'chosen',
+    hazard_type:'flood',position:{longitude:106.8015,latitude:10.8815},accuracy_m:3,heading_deg:45,
+    observed_at:new Date().toISOString()};
+  async function call(path:string,expected:number,data?:object){
+    const response=await fetch(new URL(path,meUrl),{redirect:'error',signal:AbortSignal.timeout(20000),
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      ...(data?{method:'POST',body:JSON.stringify(data)}:{})});
+    if(response.status!==expected) throw new SmokeError('Integration HTTP '+response.status+', expected '+expected+'.');
+    assert.ok(response.headers.get('x-request-id'));
+    return response;
+  }
+  const route=await call('route-snapshots',200,{geometry:{type:'LineString',coordinates:[[106.798,10.88],[106.8,10.88],[106.8,10.882]]},
+    route_revision:eventId,offline:true,data_mode:'demo',maneuvers:[]});
+  const snapshot=await route.json() as {route_revision:string,complete:boolean};
+  assert.equal(snapshot.route_revision,eventId);
+  assert.equal(snapshot.complete,true);
+  await client.connect();
+  await client.query('BEGIN');
+  try{
+    const created=await call('reports',201,body);
+    const receipt=await created.json() as {report_id:string,client_event_id:string};
+    assert.equal(receipt.client_event_id,eventId);
+    assert.ok(z.uuid().safeParse(receipt.report_id).success);
+    const replay=await call('reports',200,body);
+    assert.equal(replay.headers.get('idempotency-replayed'),'true');
+    assert.deepEqual(await replay.json(),receipt);
+    const read=await call('reports/'+receipt.report_id,200);
+    const stored=await read.json() as {receipt:unknown,observation:{client_event_id:string}};
+    assert.deepEqual(stored.receipt,receipt);
+    assert.equal(stored.observation.client_event_id,eventId);
+    const ok=await admin.query('SELECT count(*)::int AS n FROM public.reports WHERE contributor_id=$1 AND client_event_id=$2',[owner,eventId]);
+    assert.equal(ok.rows[0].n,0); // No other connection can see the uncommitted report.
+    console.log(JSON.stringify({reportFlow:'passed',snapshot:200,created:201,replay:200,ownReport:200,
+      requestIds:[created,replay,read].map(r=>r.headers.get('x-request-id'))}));
+  } finally { await client.query('ROLLBACK'); }
+  const after=await admin.query('SELECT count(*)::int AS n FROM public.reports WHERE contributor_id=$1 AND client_event_id=$2',[owner,eventId]);
+  assert.equal(after.rows[0].n,0);
+  console.log(JSON.stringify({reportRollback:'passed'}));
+}
+
 async function main() {
   const config = parseEnv(process.env);
   const cleanupRun = process.argv[2] === '--cleanup-run' ? process.argv[3] : undefined;
-  if (process.argv.length > 2 && (!cleanupRun || !z.uuid().safeParse(cleanupRun).success || process.argv.length !== 4)) {
-    throw new SmokeError('Use no arguments, or --cleanup-run <run UUID>.');
+  const withReport=process.argv.length===3 && process.argv[2]==='--with-report';
+  if(withReport && (config.DATA_MODE!=='demo'||!config.DATABASE_URL)) throw new SmokeError('Integration test requires demo mode and DATABASE_URL.');
+  if (!withReport && process.argv.length > 2 && (!cleanupRun || !z.uuid().safeParse(cleanupRun).success || process.argv.length !== 4)) {
+    throw new SmokeError('Use no arguments, --with-report or --cleanup-run <run UUID>.');
   }
   const admin = new Client(connectionSettings(config, migrationUrl(config)));
   admin.on('error', () => {});
@@ -66,9 +112,11 @@ async function main() {
       throw new SmokeError('Enable anonymous sign-ins and allow signups in Supabase Authentication settings, then rerun. No test account was created.');
     }
     const database = createDatabase(config, () => {});
+    const fixture=withReport?new Client(connectionSettings(config,config.DATABASE_URL!)):undefined;
+    fixture?.on('error',()=>{});
     const server = createServer(createApp(config, database.check, () => {}, {
       verifyToken: createTokenVerifier(config), resolveContributor: createContributorRepository(database.pool),
-    }));
+    },database.pool,fixture));
     const runId = randomUUID();
     let signupAttempted = false;
     try {
@@ -125,6 +173,7 @@ async function main() {
       const refreshed = sessionSchema.parse(await refreshedResponse.json());
       assert.equal(refreshed.user.id, session.user.id);
       assert.deepEqual(await (await me(refreshed.access_token, 200)).json(), first);
+      if(fixture) await exerciseReport(fixture,admin,meUrl,refreshed.access_token,first.contributor_id);
       const logout = await authRequest('/logout?scope=local', { method: 'POST', headers: { Authorization: `Bearer ${refreshed.access_token}` } });
       if (!logout.ok) throw new SmokeError(`Logout failed (HTTP ${logout.status}).`);
       await me(refreshed.access_token, 401);
@@ -133,6 +182,7 @@ async function main() {
         contributorCount: 1, metadataCannotEscalateRole: true, refreshedMe: 200, afterLogout: 401 }));
     } finally {
       if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
+      await fixture?.end();
       await database.close();
       if (signupAttempted) {
         try { console.log(JSON.stringify({ cleanup: 'passed', removedTestAccounts: await cleanup(admin, runId) })); }

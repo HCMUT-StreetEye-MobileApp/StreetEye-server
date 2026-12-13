@@ -32,6 +32,7 @@
     "db:runtime": "node --import tsx src/db/runtime.ts",
     "auth:smoke": "node --import tsx src/db/auth-smoke.ts",
     "auth:live": "node --import tsx src/db/auth-live-smoke.ts",
+    "integration:live": "node --import tsx src/db/auth-live-smoke.ts --with-report",
     "test": "node --import tsx --test tests/*.test.ts",
     "check": "npm run typecheck && npm test && npm run build"
   },

@@ -30,6 +30,10 @@ Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.
 - Import [Postman Collection](backend/data/StreetEye.postman_collection.json). Đặt biến môi trường cục bộ `baseUrl`, `accessToken`. Chạy nhóm 01 rồi 02 trên DB demo. Nhóm 02 ghi dữ liệu. Nhóm 03 thao tác riêng với JPEG tối đa 2 MiB, `photoKey` UUID và URL ảnh đã duyệt còn hạn. Không xuất môi trường chứa token.
 - Tham khảo [tuyến và tọa độ mẫu](backend/data/demo.json). Sau build, chạy `node scripts/catalog-smoke.mjs`, `npm run offline:smoke` và `node scripts/contribution-lock-smoke.mjs` lần lượt trên demo. `npm run auth:live` cần `SUPABASE_PUBLISHABLE_KEY`, tạo và dọn tài khoản thử. Không chạy các lệnh thử ghi này trên dữ liệu thực.
 
+### Kiểm tra phiên và report qua HTTP
+
+Chạy `npm run integration:live` trên máy quản trị với môi trường demo, Supabase thật và đăng nhập khách đã bật. Lệnh mở server loopback, tạo tài khoản thử đánh dấu riêng, gọi `/me` đồng thời, refresh, đọc tuyến và dùng JWT vừa cấp để tạo, gửi lại và đọc report. Mỗi request có mã đối chiếu riêng. Giao dịch ghi dùng kết nối role runtime và được rollback trước khi dọn tài khoản. Nếu bị ngắt, dùng `npm run auth:live -- --cleanup-run <runId>` với đúng mã lượt thử. Lệnh chỉ kiểm tra luồng backend. Để chứng minh lưu bền trên APK, cần đọc lại một report demo đã commit sau khi đóng và mở app.
+
 ## Xử lý bằng chứng
 
 Migration 008 giữ bán kính tìm ứng viên 20 m, cùng loại, còn hạn và chênh hướng tối đa 25°. Khi chỉ có một ứng viên, hai vị trí phải có sai số báo về tối đa 8 m mỗi điểm và độ lệch ngang theo cả hai hướng không quá 5 m. Nếu không chắc, server trả `needs_review` và không gắn hazard. Đây là ngưỡng thử nghiệm để giảm gộp nhầm đường song song. Chưa có bản đồ định danh từng đoạn đường để phân biệt đường sát nhau hoặc khác cao độ.

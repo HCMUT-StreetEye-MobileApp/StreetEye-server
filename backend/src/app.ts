@@ -19,7 +19,8 @@ import { createContributorRepository } from './modules/auth/auth.repository.js';
 import type { AuthDependencies } from './modules/auth/auth.types.js';
 
 export function createApp(config: AppConfig, checkDatabase: DatabaseCheck, log: Logger = logger,
-  auth: AuthDependencies = { verifyToken: createTokenVerifier(config), resolveContributor: createContributorRepository(undefined) }, pool?: Pool) {
+  auth: AuthDependencies = { verifyToken: createTokenVerifier(config), resolveContributor: createContributorRepository(undefined) },
+  pool?: Pool, contributionDb: Pick<Pool,'query'> | undefined = pool) {
   const app = express();
   app.disable('x-powered-by');
   // Disable forced HTTPS upgrades only for local HTTP development.
@@ -40,7 +41,7 @@ export function createApp(config: AppConfig, checkDatabase: DatabaseCheck, log: 
   app.use(express.json({ limit: '1mb' }));
   app.use('/health', healthRoutes(checkDatabase));
   app.use('/api/v1', authRoutes(auth));
-  app.use('/api/v1', contributionRoutes(auth,pool,config.DATA_MODE));
+  app.use('/api/v1', contributionRoutes(auth,contributionDb,config.DATA_MODE));
   app.use('/api/v1', catalogRoutes(pool,config.DATA_MODE));
   app.get('/openapi.json', (_request, response) => { response.json(openapi); });
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, {
