@@ -7,7 +7,7 @@ import { createValidator } from '../src/contracts/validation.js';
 import { mapExamples } from '../src/contracts/maps.js';
 import { Quota, TtlCache } from '../src/modules/maps/guard.js';
 import { mapsFromConfig, type MapsDependencies } from '../src/modules/maps/maps.routes.js';
-import { MapProviderError, VietMap, type MapProvider, type RoutePath } from '../src/modules/maps/vietmap.js';
+import { MapProviderError, VietMap, alignIntervals, type MapProvider, type RoutePath } from '../src/modules/maps/vietmap.js';
 
 const config = parseEnv({ NODE_ENV: 'test' });
 const quiet = () => {};
@@ -94,8 +94,24 @@ test('route sends two lat,lng points for a motorcycle and returns GeoJSON order'
   assert.equal(url.searchParams.get('vehicle'), 'motorcycle');
   assert.equal(url.searchParams.get('points_encoded'), 'false');
   assert.deepEqual(route?.coordinates[0], [106.6668, 10.768]);
-  assert.deepEqual(route?.instructions[0]?.interval, [0, 2], 'interval is clamped to the last point');
+  assert.deepEqual(route?.instructions[0]?.interval, [0, 2], 'an interval past the geometry is realigned to it');
   assert.equal(route?.instructions[0]?.heading, 330, 'heading is normalised to 0..360');
+});
+
+test('maneuvers move to their distance along the geometry when VietMap intervals do not cover it', () => {
+  // An L: five ~109 m steps east, then five ~111 m steps north. The turn is point 5.
+  const coordinates = [
+    ...Array.from({ length: 6 }, (_, i) => [106.66 + i * 0.001, 10.77] as [number, number]),
+    ...Array.from({ length: 5 }, (_, i) => [106.665, 10.77 + (i + 1) * 0.001] as [number, number]),
+  ];
+  const steps = [
+    { distance: 546, interval: [0, 1] as [number, number] },
+    { distance: 553, interval: [1, 2] as [number, number] },
+    { distance: 0, interval: [2, 2] as [number, number] },
+  ];
+  assert.deepEqual(alignIntervals(coordinates, steps), [[0, 5], [5, 10], [10, 10]]);
+  const covering = steps.map((step, k) => ({ ...step, interval: ([[0, 5], [5, 10], [10, 10]] as [number, number][])[k]! }));
+  assert.deepEqual(alignIntervals(coordinates, covering), [[0, 5], [5, 10], [10, 10]], 'intervals that end on the last point are kept');
 });
 
 test('route result codes map to null or provider errors', async () => {

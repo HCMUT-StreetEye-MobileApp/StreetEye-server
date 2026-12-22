@@ -60,6 +60,36 @@ const lonLat = ([lon, lat]: number[]): [number, number] => {
   return [lon!, lat!];
 };
 
+function meters(a: [number, number], b: [number, number]) {
+  const radians = Math.PI / 180;
+  const h = Math.sin((b[1] - a[1]) * radians / 2) ** 2
+    + Math.cos(a[1] * radians) * Math.cos(b[1] * radians) * Math.sin((b[0] - a[0]) * radians / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
+/**
+ * Route v4 instruction intervals do not always index the returned points: on 2026-12-23 a 46-point
+ * motorcycle route came back with intervals ending at 27, encoded or not, which put every turn hundreds
+ * of metres early. Instruction distances still add up to the path, so when the intervals do not end on
+ * the last point, each maneuver moves to the point nearest its distance along the geometry.
+ */
+export function alignIntervals(coordinates: [number, number][], steps: { distance: number; interval: [number, number] }[]): [number, number][] {
+  const last = coordinates.length - 1;
+  if (!steps.length || steps.at(-1)!.interval[1] === last) return steps.map((step) => step.interval);
+  const along = [0];
+  for (let i = 1; i <= last; i++) along.push(along[i - 1]! + meters(coordinates[i - 1]!, coordinates[i]!));
+  const total = steps.reduce((sum, step) => sum + step.distance, 0);
+  const scale = total > 0 ? along[last]! / total : 0;
+  let index = 0, walked = 0;
+  const starts = steps.map((step) => {
+    const target = walked * scale;
+    walked += step.distance;
+    while (index < last && Math.abs(along[index + 1]! - target) <= Math.abs(along[index]! - target)) index++;
+    return index;
+  });
+  return starts.map((start, k) => [start, k + 1 < starts.length ? starts[k + 1]! : last]);
+}
+
 export class VietMap implements MapProvider {
   constructor(private readonly key: string, private readonly timeoutMs = 5000,
     private readonly request: typeof fetch = fetch, private readonly base = 'https://maps.vietmap.vn/api/') {}
@@ -130,10 +160,12 @@ export class VietMap implements MapProvider {
     const path = pathSchema.safeParse(first);
     if (!path.success) throw new MapProviderError('unavailable');
     const coordinates = path.data.points.coordinates.map(lonLat);
+    const steps = path.data.instructions ?? [];
+    const intervals = alignIntervals(coordinates, steps);
     const last = coordinates.length - 1;
-    const instructions = (path.data.instructions ?? []).map((step) => ({
+    const instructions = steps.map((step, k) => ({
       distance: step.distance, time: step.time ?? null, sign: step.sign ?? null,
-      interval: [Math.min(step.interval[0], last), Math.min(step.interval[1], last)] as [number, number],
+      interval: [Math.min(intervals[k]![0], last), Math.min(intervals[k]![1], last)] as [number, number],
       text: step.text, street_name: step.street_name, heading: step.heading == null ? null : ((step.heading % 360) + 360) % 360,
     }));
     return { distance: path.data.distance, time: path.data.time, bbox: path.data.bbox ?? null, coordinates, instructions };
