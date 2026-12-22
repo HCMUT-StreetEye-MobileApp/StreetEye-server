@@ -31,3 +31,5 @@ services:
         sync: false
       - key: DB_SSL_CA_PEM
         sync: false
+      - key: VIETMAP_API_KEY
+        sync: false

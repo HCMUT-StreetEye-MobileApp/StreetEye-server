@@ -32,6 +32,10 @@
     {
       "key": "key",
       "value": ""
+    },
+    {
+      "key": "placeRefId",
+      "value": ""
     }
   ],
   "item": [
@@ -537,6 +541,86 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 · Bản đồ (VietMap qua server)",
+      "description": "Cần VIETMAP_API_KEY trên server; thiếu key thì trả 503 MAPS_UNAVAILABLE. Mỗi lệnh tốn một lượt trong hạn mức VietMap, trừ khi trúng cache.",
+      "item": [
+        {
+          "name": "Gợi ý địa điểm",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/maps/autocomplete?q=Bách khoa&focus_latitude=10.77&focus_longitude=106.66",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const first = pm.response.json().items[0];",
+                  "if (first) pm.collectionVariables.set('placeRefId', first.ref_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tọa độ của gợi ý đầu tiên",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/maps/place?ref_id={{placeRefId}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tuyến xe máy",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/maps/route",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicle\": \"motorcycle\",\n  \"points_encoded\": false,\n  \"origin\": {\n    \"latitude\": 10.768,\n    \"longitude\": 106.6668\n  },\n  \"destination\": {\n    \"latitude\": 10.7725,\n    \"longitude\": 106.658\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('GeoJSON [lng,lat]', () => pm.expect(pm.response.json().paths[0].points.coordinates[0][0]).to.be.above(100));"
                 ]
               }
             }

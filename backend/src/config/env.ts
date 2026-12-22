@@ -23,6 +23,12 @@ const schema = z.object({
   DATA_MODE: z.enum(['demo','pilot']).default('demo'),
   AUTH_TIMEOUT_MS: z.coerce.number().int().min(100).max(15000).default(5000),
   AUTH_CLOCK_TOLERANCE_SECONDS: z.coerce.number().int().min(0).max(120).default(5),
+  // VietMap "default" service key: server only, never shipped in the APK. Blank disables /api/v1/maps/*.
+  VIETMAP_API_KEY: optionalText,
+  MAPS_TIMEOUT_MS: z.coerce.number().int().min(500).max(15000).default(5000),
+  // Per VietMap API (autocomplete, place, route). Trial allows 500/day, so keep a margin.
+  MAPS_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000000).default(450),
+  MAPS_PER_MINUTE_LIMIT: z.coerce.number().int().min(1).max(10000).default(60),
 }).superRefine((value, context) => {
   if (value.SUPABASE_URL) {
     try {

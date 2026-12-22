@@ -79,7 +79,8 @@ test('Swagger page, local assets and OpenAPI JSON are served', async () => {
   await request(app).get('/docs/swagger-ui-bundle.js').expect(200);
   const response = await request(app).get('/openapi.json').expect(200);
   assert.equal(response.body.openapi, '3.0.3');
-  assert.equal(Object.keys(response.body.paths).length, 14);
+  assert.equal(Object.keys(response.body.paths).length, 17);
+  assert.ok(response.body.paths['/api/v1/maps/route']);
   assert.ok(response.body.paths['/api/v1/route-snapshots']);
   await request(app).post('/api/v1/reports').send({}).expect(401);
 });

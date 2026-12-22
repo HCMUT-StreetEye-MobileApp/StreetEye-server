@@ -7,6 +7,7 @@ export const limits = {
 };
 export const ref = (name: string): SchemaObject => ({ $ref: `#/components/schemas/${name}` });
 const text = (maxLength = 200): SchemaObject => ({ type: 'string', minLength: 1, maxLength });
+const plain = (maxLength = 1000): SchemaObject => ({ type: 'string', maxLength });
 const enumeration = (...values: string[]): SchemaObject => ({ type: 'string', enum: values });
 const number = (minimum: number, maximum?: number): SchemaObject => ({ type: 'number', minimum, ...(maximum === undefined ? {} : { maximum }) });
 const integer = (minimum = 0, maximum?: number): SchemaObject => ({ ...number(minimum, maximum), type: 'integer' });
@@ -117,6 +118,29 @@ export const schemas: Record<string, SchemaObject> = {
     limits: object(Object.fromEntries(Object.keys(limits).map((key) => [key, integer(1)]))),
     experimental: object({ max_accuracy_m: number(0), future_clock_skew_seconds: integer(), route_corridor_m: number(0),
       quick_flag_timeout_seconds: integer(1), verification_timeout_seconds: integer(1) }) }),
+  // Maps proxy (VietMap). Empty strings are valid: VietMap leaves name/street blank for some results.
+  MapAutocompleteQuery: object({ q: { type: 'string', minLength: 2, maxLength: 200 },
+    focus_latitude: number(-90, 90), focus_longitude: number(-180, 180) }, ['q']),
+  MapSuggestion: object({ ref_id: text(500), name: plain(), address: plain(), display: plain() }),
+  MapSuggestionList: object({ items: array(ref('MapSuggestion'), 10) }),
+  MapPlaceQuery: object({ ref_id: text(500) }),
+  MapPlace: object({ ref_id: text(500), name: plain(), address: plain(), display: plain(),
+    latitude: number(-90, 90), longitude: number(-180, 180) }),
+  MapRouteRequest: { ...object({ origin: ref('Position'), destination: ref('Position'),
+    vehicle: { ...enumeration('motorcycle', 'car'), default: 'motorcycle' },
+    points_encoded: { type: 'boolean', enum: [false], default: false } }, ['origin', 'destination']),
+  description: 'Chỉ một điểm đi và một điểm đến. Khoảng cách đường chim bay tối đa 50 km, giống giới hạn route-snapshots.' },
+  MapRouteInstruction: object({ distance: number(0), time: nullable(number(0)), sign: nullable({ type: 'integer' }),
+    interval: { type: 'array', minItems: 2, maxItems: 2, items: integer(0), description: 'Chỉ số đầu và cuối trong points.coordinates.' },
+    text: plain(), street_name: plain(), heading: nullable(number(0, 360)) }),
+  MapRoutePath: object({ distance: { ...number(0), description: 'Mét.' }, time: { ...number(0), description: 'Mili giây.' },
+    bbox: nullable({ type: 'array', minItems: 4, maxItems: 4, items: { type: 'number' } }),
+    points: object({ type: enumeration('LineString'), coordinates: {
+      type: 'array', minItems: 2, maxItems: limits.max_route_points,
+      items: { type: 'array', minItems: 2, maxItems: 2, items: number(-180, 180) }, description: '[longitude,latitude], WGS84.' } }),
+    instructions: array(ref('MapRouteInstruction'), 1000) }),
+  MapRoute: object({ route_revision: text(100), provider: enumeration('vietmap'), vehicle: enumeration('motorcycle', 'car'),
+    paths: { type: 'array', minItems: 1, maxItems: 1, items: ref('MapRoutePath') } }),
 };
 
 export const policy = {

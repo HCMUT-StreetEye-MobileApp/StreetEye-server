@@ -31,10 +31,22 @@ Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.
 ## Tích hợp Android
 
 - Trỏ base URL tới host chạy API. Emulator Android mặc định có thể dùng `http://10.0.2.2:3000` khi cấu hình debug cho phép. Bản phát hành dùng HTTPS. Lấy access token từ Supabase Auth phía app, truyền `Authorization: Bearer <access_token>` cho `/me`, báo cáo, ảnh riêng và xác nhận. Không dùng publishable key thay access token.
-- Đọc `GET /api/v1/config`. P1 cung cấp tuyến GeoJSON và hướng rẽ cho `POST /api/v1/route-snapshots`. Tọa độ theo thứ tự kinh độ, vĩ độ. StreetEye trả hazard và cue dọc tuyến. Việc tính đường đi thuộc phía bản đồ. P3 chỉ cảnh báo khi đủ điều kiện và chưa hết hạn.
+- Đọc `GET /api/v1/config`. P1 lấy tuyến qua [bản đồ VietMap](#bản-đồ-vietmap) rồi gửi tuyến GeoJSON và hướng rẽ cho `POST /api/v1/route-snapshots`. Tọa độ theo thứ tự kinh độ, vĩ độ. StreetEye trả hazard và cue dọc tuyến. P3 chỉ cảnh báo khi đủ điều kiện và chưa hết hạn.
 - P2/P4 tạo UUID cho mỗi sự kiện trước khi lưu cục bộ. Gửi `POST /api/v1/reports` hoặc `POST /api/v1/hazards/{hazard_id}/verifications`. Giữ nguyên UUID, thời điểm quan sát, payload và chủ phiên khi thử lại. 201 tạo mới, 200 phát lại biên nhận, 409 xung đột nội dung. Đọc lại qua `GET /api/v1/reports/{report_id}`. Biên nhận thành công có thể kèm `needs_review`.
-- Import [Postman Collection](backend/data/StreetEye.postman_collection.json). Đặt biến môi trường cục bộ `baseUrl`, `accessToken`. Chạy nhóm 01 rồi 02 trên DB demo. Nhóm 02 ghi dữ liệu. Nhóm 03 thao tác riêng với JPEG tối đa 2 MiB, `photoKey` UUID và URL ảnh đã duyệt còn hạn. Không xuất môi trường chứa token.
+- Import [Postman Collection](backend/data/StreetEye.postman_collection.json). Đặt biến môi trường cục bộ `baseUrl`, `accessToken`. Chạy nhóm 01 rồi 02 trên DB demo. Nhóm 02 ghi dữ liệu. Nhóm 03 thao tác riêng với JPEG tối đa 2 MiB, `photoKey` UUID và URL ảnh đã duyệt còn hạn. Nhóm 04 gọi VietMap qua server và tốn hạn mức. Không xuất môi trường chứa token.
 - Tham khảo [tuyến và tọa độ mẫu](backend/data/demo.json). Sau build, chạy `node scripts/catalog-smoke.mjs`, `npm run offline:smoke` và `node scripts/contribution-lock-smoke.mjs` lần lượt trên demo. `npm run auth:live` cần `SUPABASE_PUBLISHABLE_KEY`, tạo và dọn tài khoản thử. Không chạy các lệnh thử ghi này trên dữ liệu thực.
+
+### Bản đồ VietMap
+
+Server giữ khóa VietMap loại "default" và gọi VietMap Maps API v4 thay cho app. Khóa này không được nằm trong APK. App chỉ giữ khóa tile công khai để hiển thị nền bản đồ. Ba endpoint không cần đăng nhập, vì người dùng chọn tuyến trước khi đăng nhập.
+
+| Endpoint | VietMap | Ghi chú |
+| --- | --- | --- |
+| `GET /api/v1/maps/autocomplete?q=` | Autocomplete v4 | Tối đa 10 gợi ý, không kèm tọa độ. `focus_latitude` và `focus_longitude` không bắt buộc, được làm tròn khoảng 1 km. Thiếu thì ưu tiên kết quả ở TP.HCM. Cache 10 phút. |
+| `GET /api/v1/maps/place?ref_id=` | Place v4 | Lấy tọa độ của gợi ý đã chọn. Cache 24 giờ. |
+| `POST /api/v1/maps/route` | Route v4, `vehicle=motorcycle` | Trả `paths[0]` theo định dạng Route v4: `points` là GeoJSON `[lng,lat]`, `distance` tính bằng mét, `time` tính bằng mili giây. Tuyến dài hơn 50 km hoặc nhiều hơn 2000 điểm trả 413, vì `route-snapshots` không nhận tuyến như vậy. |
+
+Đặt `VIETMAP_API_KEY` trên server. Khi thiếu khóa, cả ba endpoint trả 503 `MAPS_UNAVAILABLE`. Hạn mức mỗi API được giữ trong bộ nhớ tiến trình: `MAPS_PER_MINUTE_LIMIT` (mặc định 60) và `MAPS_DAILY_LIMIT` (mặc định 450, tính theo ngày giờ Việt Nam, dưới mức 500 của gói Trial). Khi chạm hạn mức, server trả 429 `RATE_LIMITED`, nhưng kết quả đã cache vẫn được trả. Khóa sai hoặc VietMap lỗi trả 503, quá hạn mức phía VietMap trả 429. Log chỉ ghi tên thao tác và loại lỗi, không ghi từ khóa tìm kiếm hay tọa độ. Mock server không phục vụ các endpoint này.
 
 ### Kiểm tra phiên và report qua HTTP
 
@@ -72,13 +84,14 @@ Get-Content -Encoding utf8 .\server.log | npm.cmd run --silent metrics
 
 ### Render Free
 
-Tạo Blueprint từ [render.yaml](render.yaml) tại thư mục gốc repo nhánh main. Kết nối GitHub, chọn gói Free. Trong Dashboard nhập ba giá trị riêng cho service.
+Tạo Blueprint từ [render.yaml](render.yaml) tại thư mục gốc repo nhánh main. Kết nối GitHub, chọn gói Free. Trong Dashboard nhập bốn giá trị riêng cho service.
 
 | Biến | Nguồn |
 | --- | --- |
 | `DATABASE_URL` | URL transaction pooler của **streeteye_backend** đã được kiểm tra |
 | `SUPABASE_URL` | Origin HTTPS của dự án Supabase |
 | `DB_SSL_CA_PEM` | Toàn bộ nội dung chứng thư `backend/certs/server-ca.crt` gồm dòng BEGIN và END |
+| `VIETMAP_API_KEY` | Khóa "default" trong tài khoản VietMap, không dùng khóa tile công khai. Để trống thì bản đồ trả 503 |
 
 Giữ `DIRECT_URL`, khóa quản trị và token Mapillary trên máy quản trị. Render cấp PORT. Sau khi deploy, chạy từ backend `npm run deploy:smoke -- https://<host-thật>` để kiểm tra readiness, chặn phiên thiếu JWT và tuyến ở cả hai vùng. Chỉ đưa origin đã kiểm tra vào bản APK. Dịch vụ [Free có thể ngủ sau 15 phút](https://render.com/docs/free). Hiển thị trạng thái chờ khi mở app, cho thử lại với cùng khóa sự kiện nếu mất phản hồi. Job định kỳ trong server dừng khi service ngủ.
 

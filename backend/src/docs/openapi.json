@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StreetEye API — BE-05 Auth + BE-04 contract",
-    "version": "0.3.0",
-    "description": "Production serves health, identity, config, hazards, landmarks and route snapshots. Authenticated contributions, private photos and confidence scoring are implemented."
+    "version": "0.4.0",
+    "description": "Production serves health, identity, config, hazards, landmarks and route snapshots. Authenticated contributions, private photos and confidence scoring are implemented. Place search and motorcycle routing go through VietMap when VIETMAP_API_KEY is set."
   },
   "servers": [
     {
@@ -36,6 +36,9 @@
     },
     {
       "name": "Routes"
+    },
+    {
+      "name": "Maps"
     }
   ],
   "paths": {
@@ -5198,6 +5201,499 @@
           }
         }
       }
+    },
+    "/api/v1/maps/autocomplete": {
+      "get": {
+        "operationId": "searchPlaces",
+        "tags": [
+          "Maps"
+        ],
+        "security": [],
+        "x-implementation": "implemented",
+        "summary": "Gợi ý địa điểm tiếng Việt (VietMap Autocomplete v4)",
+        "description": "Gọi khi người dùng bấm Tìm, không gọi theo từng phím. Kết quả không có tọa độ: lấy tọa độ qua /maps/place bằng ref_id. Không cần đăng nhập. focus làm tròn khoảng 1 km; thiếu focus thì ưu tiên TP.HCM. Server cache 10 phút và không ghi log nội dung tìm kiếm.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "focus_latitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "focus_longitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tối đa 10 gợi ý; mảng rỗng là không tìm thấy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapSuggestionList"
+                },
+                "examples": {
+                  "default": {
+                    "value": {
+                      "items": [
+                        {
+                          "ref_id": "auto:example-bk-cs1",
+                          "name": "Trường Đại học Bách khoa - Cơ sở 1",
+                          "address": "Phường Diên Hồng, Thành phố Hồ Chí Minh",
+                          "display": "Trường Đại học Bách khoa - Cơ sở 1, 268 Lý Thường Kiệt, Phường Diên Hồng, Thành phố Hồ Chí Minh"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tham số sai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_REQUEST",
+                        "message": "Ví dụ: INVALID_REQUEST",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Tạm dừng để giữ hạn mức VietMap (theo phút hoặc theo ngày)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Ví dụ: RATE_LIMITED",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chưa cấu hình VIETMAP_API_KEY, hoặc VietMap lỗi hay quá thời gian",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "MAPS_UNAVAILABLE": {
+                    "value": {
+                      "error": {
+                        "code": "MAPS_UNAVAILABLE",
+                        "message": "Ví dụ: MAPS_UNAVAILABLE",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maps/place": {
+      "get": {
+        "operationId": "getPlace",
+        "tags": [
+          "Maps"
+        ],
+        "security": [],
+        "x-implementation": "implemented",
+        "summary": "Tọa độ của một gợi ý (VietMap Place v4)",
+        "description": "Gọi một lần sau khi người dùng chọn gợi ý, với ref_id nguyên văn. Server cache 24 giờ.",
+        "parameters": [
+          {
+            "name": "ref_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Địa điểm",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapPlace"
+                },
+                "examples": {
+                  "default": {
+                    "value": {
+                      "ref_id": "auto:example-bk-cs1",
+                      "name": "Trường Đại học Bách khoa - Cơ sở 1",
+                      "address": "268 Lý Thường Kiệt",
+                      "display": "Trường Đại học Bách khoa - Cơ sở 1, 268 Lý Thường Kiệt, Phường Diên Hồng, Thành phố Hồ Chí Minh",
+                      "latitude": 10.7725,
+                      "longitude": 106.658
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không có địa điểm cho ref_id này",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Ví dụ: NOT_FOUND",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tham số sai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_REQUEST",
+                        "message": "Ví dụ: INVALID_REQUEST",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Tạm dừng để giữ hạn mức VietMap (theo phút hoặc theo ngày)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Ví dụ: RATE_LIMITED",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chưa cấu hình VIETMAP_API_KEY, hoặc VietMap lỗi hay quá thời gian",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "MAPS_UNAVAILABLE": {
+                    "value": {
+                      "error": {
+                        "code": "MAPS_UNAVAILABLE",
+                        "message": "Ví dụ: MAPS_UNAVAILABLE",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maps/route": {
+      "post": {
+        "operationId": "planRoute",
+        "tags": [
+          "Maps"
+        ],
+        "security": [],
+        "x-implementation": "implemented",
+        "summary": "Tuyến cho xe máy (VietMap Route v4)",
+        "description": "Trả paths[0] theo định dạng Route v4 với points là GeoJSON [lng,lat], distance tính bằng mét, time tính bằng mili giây. App chuyển instructions thành maneuver rồi gửi /route-snapshots, nên tuyến dài hơn 50 km hoặc quá 2000 điểm trả 413. route_revision giống nhau khi hình tuyến giống nhau.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapRouteRequest"
+              },
+              "examples": {
+                "default": {
+                  "value": {
+                    "vehicle": "motorcycle",
+                    "points_encoded": false,
+                    "origin": {
+                      "latitude": 10.768,
+                      "longitude": 106.6668
+                    },
+                    "destination": {
+                      "latitude": 10.7725,
+                      "longitude": 106.658
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Một tuyến",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapRoute"
+                },
+                "examples": {
+                  "default": {
+                    "value": {
+                      "route_revision": "vm-3q2b8cXkqT0w1uV9yZr4pA5e",
+                      "provider": "vietmap",
+                      "vehicle": "motorcycle",
+                      "paths": [
+                        {
+                          "distance": 1180.4,
+                          "time": 212000,
+                          "bbox": [
+                            106.658,
+                            10.768,
+                            106.6668,
+                            10.7725
+                          ],
+                          "points": {
+                            "type": "LineString",
+                            "coordinates": [
+                              [
+                                106.6668,
+                                10.768
+                              ],
+                              [
+                                106.6631,
+                                10.7702
+                              ],
+                              [
+                                106.658,
+                                10.7725
+                              ]
+                            ]
+                          },
+                          "instructions": [
+                            {
+                              "distance": 520.2,
+                              "time": 94000,
+                              "sign": 0,
+                              "interval": [
+                                0,
+                                1
+                              ],
+                              "text": "Đi thẳng trên Đường 3 Tháng 2",
+                              "street_name": "Đường 3 Tháng 2",
+                              "heading": 302.1
+                            },
+                            {
+                              "distance": 660.2,
+                              "time": 118000,
+                              "sign": 2,
+                              "interval": [
+                                1,
+                                2
+                              ],
+                              "text": "Rẽ phải vào Lý Thường Kiệt",
+                              "street_name": "Lý Thường Kiệt",
+                              "heading": null
+                            },
+                            {
+                              "distance": 0,
+                              "time": 0,
+                              "sign": 4,
+                              "interval": [
+                                2,
+                                2
+                              ],
+                              "text": "Đến nơi",
+                              "street_name": "",
+                              "heading": null
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Tuyến dài hơn 50 km hoặc quá 2000 điểm",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ROUTE_TOO_LARGE": {
+                    "value": {
+                      "error": {
+                        "code": "ROUTE_TOO_LARGE",
+                        "message": "Ví dụ: ROUTE_TOO_LARGE",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tham số sai, ngoài Việt Nam, trùng điểm hoặc không có tuyến",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_REQUEST",
+                        "message": "Ví dụ: INVALID_REQUEST",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  },
+                  "INVALID_COORDINATES": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_COORDINATES",
+                        "message": "Ví dụ: INVALID_COORDINATES",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  },
+                  "NO_ROUTE": {
+                    "value": {
+                      "error": {
+                        "code": "NO_ROUTE",
+                        "message": "Ví dụ: NO_ROUTE",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Tạm dừng để giữ hạn mức VietMap (theo phút hoặc theo ngày)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Ví dụ: RATE_LIMITED",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chưa cấu hình VIETMAP_API_KEY, hoặc VietMap lỗi hay quá thời gian",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "MAPS_UNAVAILABLE": {
+                    "value": {
+                      "error": {
+                        "code": "MAPS_UNAVAILABLE",
+                        "message": "Ví dụ: MAPS_UNAVAILABLE",
+                        "requestId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6731,6 +7227,323 @@
                 "type": "integer",
                 "minimum": 1
               }
+            }
+          }
+        }
+      },
+      "MapAutocompleteQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "q"
+        ],
+        "properties": {
+          "q": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "focus_latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "focus_longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        }
+      },
+      "MapSuggestion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref_id",
+          "name",
+          "address",
+          "display"
+        ],
+        "properties": {
+          "ref_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "display": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "MapSuggestionList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapSuggestion"
+            },
+            "maxItems": 10
+          }
+        }
+      },
+      "MapPlaceQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref_id"
+        ],
+        "properties": {
+          "ref_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "MapPlace": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref_id",
+          "name",
+          "address",
+          "display",
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "ref_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "display": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        }
+      },
+      "MapRouteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "origin",
+          "destination"
+        ],
+        "properties": {
+          "origin": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/Position"
+          },
+          "vehicle": {
+            "type": "string",
+            "enum": [
+              "motorcycle",
+              "car"
+            ],
+            "default": "motorcycle"
+          },
+          "points_encoded": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "default": false
+          }
+        },
+        "description": "Chỉ một điểm đi và một điểm đến. Khoảng cách đường chim bay tối đa 50 km, giống giới hạn route-snapshots."
+      },
+      "MapRouteInstruction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "distance",
+          "time",
+          "sign",
+          "interval",
+          "text",
+          "street_name",
+          "heading"
+        ],
+        "properties": {
+          "distance": {
+            "type": "number",
+            "minimum": 0
+          },
+          "time": {
+            "type": "number",
+            "minimum": 0,
+            "nullable": true
+          },
+          "sign": {
+            "type": "integer",
+            "nullable": true
+          },
+          "interval": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Chỉ số đầu và cuối trong points.coordinates."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "street_name": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "heading": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 360,
+            "nullable": true
+          }
+        }
+      },
+      "MapRoutePath": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "distance",
+          "time",
+          "bbox",
+          "points",
+          "instructions"
+        ],
+        "properties": {
+          "distance": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Mét."
+          },
+          "time": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Mili giây."
+          },
+          "bbox": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            },
+            "nullable": true
+          },
+          "points": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "coordinates"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "LineString"
+                ]
+              },
+              "coordinates": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2000,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  }
+                },
+                "description": "[longitude,latitude], WGS84."
+              }
+            }
+          },
+          "instructions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapRouteInstruction"
+            },
+            "maxItems": 1000
+          }
+        }
+      },
+      "MapRoute": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "route_revision",
+          "provider",
+          "vehicle",
+          "paths"
+        ],
+        "properties": {
+          "route_revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "vietmap"
+            ]
+          },
+          "vehicle": {
+            "type": "string",
+            "enum": [
+              "motorcycle",
+              "car"
+            ]
+          },
+          "paths": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/MapRoutePath"
             }
           }
         }

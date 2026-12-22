@@ -8,7 +8,7 @@ import { createValidator } from '../src/contracts/validation.js';
 
 test('OpenAPI passes schema validation and reference resolution', async () => {
   const api = await SwaggerParser.validate(fileURLToPath(new URL('../src/docs/openapi.json', import.meta.url)));
-  assert.equal(api.info.version, '0.3.0');
+  assert.equal(api.info.version, '0.4.0');
 });
 
 test('exported contract is synchronized with source and has distinct operation IDs', async () => {
