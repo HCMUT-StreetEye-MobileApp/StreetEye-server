@@ -17,10 +17,11 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { createTokenVerifier } from './modules/auth/auth.verifier.js';
 import { createContributorRepository } from './modules/auth/auth.repository.js';
 import type { AuthDependencies } from './modules/auth/auth.types.js';
+import { mapRoutes, mapsFromConfig, type MapsDependencies } from './modules/maps/maps.routes.js';
 
 export function createApp(config: AppConfig, checkDatabase: DatabaseCheck, log: Logger = logger,
   auth: AuthDependencies = { verifyToken: createTokenVerifier(config), resolveContributor: createContributorRepository(undefined) },
-  pool?: Pool, contributionDb: Pick<Pool,'query'> | undefined = pool) {
+  pool?: Pool, contributionDb: Pick<Pool,'query'> | undefined = pool, maps: MapsDependencies = mapsFromConfig(config)) {
   const app = express();
   app.disable('x-powered-by');
   // Disable forced HTTPS upgrades only for local HTTP development.
@@ -44,6 +45,7 @@ export function createApp(config: AppConfig, checkDatabase: DatabaseCheck, log: 
   app.use('/api/v1', authRoutes(auth));
   app.use('/api/v1', contributionRoutes(auth,contributionDb,config.DATA_MODE));
   app.use('/api/v1', catalogRoutes(pool,config.DATA_MODE));
+  app.use('/api/v1', mapRoutes(maps, log));
   app.get('/openapi.json', (_request, response) => { response.json(openapi); });
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, {
     customSiteTitle: 'StreetEye API — ' + openapi.info.version,

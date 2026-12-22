@@ -1,4 +1,5 @@
 import { photoPaths } from './photos.js';
+import { mapPaths } from './maps.js';
 import foundation from '../docs/health.openapi.json' with { type: 'json' };
 import { examples, catalog, ids } from './fixtures.js';
 import { schemas, policy, ref } from './schemas.js';
@@ -110,11 +111,11 @@ export const businessPaths: Record<string, Record<string, ApiOperation>> = {
 };
 
 export function buildOpenApi() {
-  return { ...foundation, info: { title: 'StreetEye API — BE-05 Auth + BE-04 contract', version: '0.3.0',
-    description: 'Production serves health, identity, config, hazards, landmarks and route snapshots. Authenticated contributions, private photos and confidence scoring are implemented.' },
+  return { ...foundation, info: { title: 'StreetEye API — BE-05 Auth + BE-04 contract', version: '0.4.0',
+    description: 'Production serves health, identity, config, hazards, landmarks and route snapshots. Authenticated contributions, private photos and confidence scoring are implemented. Place search and motorcycle routing go through VietMap when VIETMAP_API_KEY is set.' },
   servers: [{ url: '/', description: 'See operation x-implementation.' }],
-  tags: [...foundation.tags, ...['Config', 'Identity', 'Reports', 'Hazards', 'Verifications', 'Landmarks', 'Routes'].map((name) => ({ name }))],
-  paths: { ...foundation.paths, ...businessPaths, ...photoPaths },
+  tags: [...foundation.tags, ...['Config', 'Identity', 'Reports', 'Hazards', 'Verifications', 'Landmarks', 'Routes', 'Maps'].map((name) => ({ name }))],
+  paths: { ...foundation.paths, ...businessPaths, ...photoPaths, ...mapPaths },
   components: { ...foundation.components, securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT',
     description: 'Production: Supabase user access token (kể cả anonymous user), không phải anon/publishable key. Mock: mock-rider-a hoặc mock-rider-b.' } },
     schemas: { ...foundation.components.schemas, ...schemas } },

@@ -22,7 +22,7 @@ test('mock exposes contract, client config, fixture asset and clearly marked no-
   await request(server).get('/docs/').expect(200);
   await request(server).get('/mock-assets/landmark.svg').expect(200).expect('Content-Type', /svg/);
   const spec = await request(server).get('/openapi.json').expect(200);
-  assert.equal(spec.body.info.version, '0.3.0');
+  assert.equal(spec.body.info.version, '0.4.0');
   const config = await request(server).get('/api/v1/config').expect(200);
   conforms('ClientConfig', config.body);
   assert.equal(config.headers['x-streeteye-mock'], 'true');
