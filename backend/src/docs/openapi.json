@@ -39,6 +39,9 @@
     },
     {
       "name": "Maps"
+    },
+    {
+      "name": "Moderation"
     }
   ],
   "paths": {
@@ -209,7 +212,8 @@
                         "future_clock_skew_seconds": 300,
                         "route_corridor_m": 50,
                         "quick_flag_timeout_seconds": 4,
-                        "verification_timeout_seconds": 5
+                        "verification_timeout_seconds": 5,
+                        "report_type_edit_window_seconds": 1800
                       }
                     }
                   }
@@ -1605,7 +1609,16 @@
                         "accuracy_m": 10,
                         "observed_at": "2026-11-17T03:00:00.000Z"
                       },
-                      "photos": []
+                      "photos": [],
+                      "classification": {
+                        "report_id": "20000000-0000-4000-8000-000000000001",
+                        "hazard_type": "unknown",
+                        "original_hazard_type": "unknown",
+                        "corrected_at": null,
+                        "editable_until": "2026-11-17T03:30:00.000Z",
+                        "hazard_id": "10000000-0000-4000-8000-000000000001",
+                        "eligibility": "eligible"
+                      }
                     }
                   }
                 }
@@ -1863,6 +1876,405 @@
                       "error": {
                         "code": "RATE_LIMITED",
                         "message": "Ví dụ: RATE_LIMITED",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi HTTP 500; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Ví dụ: INTERNAL_ERROR",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lỗi HTTP 503; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Số giây chờ trước khi retry."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "error": {
+                        "code": "SERVICE_UNAVAILABLE",
+                        "message": "Ví dụ: SERVICE_UNAVAILABLE",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "correctReportType",
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Sửa loại báo cáo unknown của chính mình (E4)",
+        "description": "Chỉ chủ báo cáo, chỉ khi loại hiện tại là unknown, một lần, trong report_type_edit_window_seconds (xem /config) tính từ received_at. Không đổi receipt, observation hay payload_hash: gửi lại POST /reports với payload gốc vẫn phát lại 200. Điểm do chính báo cáo này tạo đổi theo loại mới và TTL mới. Nếu điểm còn báo cáo khác, báo cáo rời điểm và chờ duyệt (needs_review). Gửi lại cùng loại trả 200 với Idempotency-Replayed=true.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-implementation": "implemented",
+        "x-mock-scenarios": [],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportTypeCorrectionRequest"
+              },
+              "examples": {
+                "pothole": {
+                  "value": {
+                    "hazard_type": "pothole"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Phân loại hiện tại sau khi sửa",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                },
+                "description": "true khi yêu cầu lặp lại trạng thái đã có; không ghi lịch sử mới."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportClassification"
+                },
+                "examples": {
+                  "corrected": {
+                    "value": {
+                      "report_id": "20000000-0000-4000-8000-000000000001",
+                      "hazard_type": "pothole",
+                      "original_hazard_type": "unknown",
+                      "corrected_at": "2026-11-17T03:04:00.000Z",
+                      "editable_until": null,
+                      "hazard_id": "10000000-0000-4000-8000-000000000001",
+                      "eligibility": "eligible"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Lỗi HTTP 401; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Ví dụ: UNAUTHENTICATED",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lỗi HTTP 403; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "value": {
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "Ví dụ: FORBIDDEN",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lỗi HTTP 404; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Ví dụ: NOT_FOUND",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Lỗi HTTP 409; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "REPORT_ALREADY_CLASSIFIED": {
+                    "value": {
+                      "error": {
+                        "code": "REPORT_ALREADY_CLASSIFIED",
+                        "message": "Ví dụ: REPORT_ALREADY_CLASSIFIED",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "EDIT_WINDOW_CLOSED": {
+                    "value": {
+                      "error": {
+                        "code": "EDIT_WINDOW_CLOSED",
+                        "message": "Ví dụ: EDIT_WINDOW_CLOSED",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Lỗi HTTP 415; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNSUPPORTED_MEDIA_TYPE": {
+                    "value": {
+                      "error": {
+                        "code": "UNSUPPORTED_MEDIA_TYPE",
+                        "message": "Ví dụ: UNSUPPORTED_MEDIA_TYPE",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "UNSUPPORTED_ENCODING": {
+                    "value": {
+                      "error": {
+                        "code": "UNSUPPORTED_ENCODING",
+                        "message": "Ví dụ: UNSUPPORTED_ENCODING",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi HTTP 422; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_REQUEST",
+                        "message": "Ví dụ: INVALID_REQUEST",
                         "requestId": "90000000-0000-4000-8000-000000000001"
                       }
                     }
@@ -5694,6 +6106,922 @@
           }
         }
       }
+    },
+    "/api/v1/moderation/photos": {
+      "get": {
+        "operationId": "listModerationPhotos",
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Hàng đợi ảnh bằng chứng (maintainer)",
+        "description": "Chỉ contributor role=maintainer còn hoạt động. Mặc định status=pending, cũ nhất trước. Không trả contributor hay GPS gốc. url dẫn tới ảnh riêng cho người duyệt.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-implementation": "implemented",
+        "x-mock-scenarios": [],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected"
+              ],
+              "default": "pending"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Một trang ảnh theo trạng thái",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationQueue"
+                },
+                "examples": {
+                  "pending": {
+                    "value": {
+                      "data_mode": "demo",
+                      "status": "pending",
+                      "items": [
+                        {
+                          "report_id": "20000000-0000-4000-8000-000000000001",
+                          "photo_no": 1,
+                          "mime_type": "image/webp",
+                          "uploaded_at": "2026-11-17T03:02:00.000Z",
+                          "captured_at": null,
+                          "caption": null,
+                          "moderation_status": "pending",
+                          "moderated_at": null,
+                          "hazard_type": "pothole",
+                          "hazard_id": "10000000-0000-4000-8000-000000000001",
+                          "hazard_status": "pending",
+                          "url": "/api/v1/moderation/photos/20000000-0000-4000-8000-000000000001/1"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Lỗi HTTP 401; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Ví dụ: UNAUTHENTICATED",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lỗi HTTP 403; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "value": {
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "Ví dụ: FORBIDDEN",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lỗi HTTP 404; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Ví dụ: NOT_FOUND",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi HTTP 422; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_REQUEST",
+                        "message": "Ví dụ: INVALID_REQUEST",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "INVALID_COORDINATES": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_COORDINATES",
+                        "message": "Ví dụ: INVALID_COORDINATES",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "INVALID_TIMESTAMP": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_TIMESTAMP",
+                        "message": "Ví dụ: INVALID_TIMESTAMP",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "OUTSIDE_PILOT": {
+                    "value": {
+                      "error": {
+                        "code": "OUTSIDE_PILOT",
+                        "message": "Ví dụ: OUTSIDE_PILOT",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi HTTP 500; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Ví dụ: INTERNAL_ERROR",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lỗi HTTP 503; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Số giây chờ trước khi retry."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "error": {
+                        "code": "SERVICE_UNAVAILABLE",
+                        "message": "Ví dụ: SERVICE_UNAVAILABLE",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/moderation/photos/{report_id}/{photo_no}/decision": {
+      "post": {
+        "operationId": "moderatePhoto",
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Duyệt hoặc từ chối một ảnh (maintainer)",
+        "description": "approved: ảnh xuất hiện trong photos của hazard với URL evidence có hạn 15 phút. rejected: ẩn ảnh; với ảnh đã duyệt là thu hồi. Mỗi lần đổi trạng thái ghi một dòng lịch sử. Gửi lại đúng trạng thái hiện tại trả 200 với Idempotency-Replayed=true.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-implementation": "implemented",
+        "x-mock-scenarios": [],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "photo_no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationDecisionRequest"
+              },
+              "examples": {
+                "approve": {
+                  "value": {
+                    "decision": "approved"
+                  }
+                },
+                "revoke": {
+                  "value": {
+                    "decision": "rejected",
+                    "reason": "Lộ biển số xe"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Trạng thái sau quyết định",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                },
+                "description": "true khi yêu cầu lặp lại trạng thái đã có; không ghi lịch sử mới."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationDecision"
+                },
+                "examples": {
+                  "approved": {
+                    "value": {
+                      "report_id": "20000000-0000-4000-8000-000000000001",
+                      "photo_no": 1,
+                      "moderation_status": "approved",
+                      "moderated_at": "2026-11-17T03:10:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Lỗi HTTP 401; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Ví dụ: UNAUTHENTICATED",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lỗi HTTP 403; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "value": {
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "Ví dụ: FORBIDDEN",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lỗi HTTP 404; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Ví dụ: NOT_FOUND",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Lỗi HTTP 415; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNSUPPORTED_MEDIA_TYPE": {
+                    "value": {
+                      "error": {
+                        "code": "UNSUPPORTED_MEDIA_TYPE",
+                        "message": "Ví dụ: UNSUPPORTED_MEDIA_TYPE",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "UNSUPPORTED_ENCODING": {
+                    "value": {
+                      "error": {
+                        "code": "UNSUPPORTED_ENCODING",
+                        "message": "Ví dụ: UNSUPPORTED_ENCODING",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lỗi HTTP 422; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_REQUEST",
+                        "message": "Ví dụ: INVALID_REQUEST",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi HTTP 500; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "Ví dụ: INTERNAL_ERROR",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lỗi HTTP 503; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Số giây chờ trước khi retry."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "error": {
+                        "code": "SERVICE_UNAVAILABLE",
+                        "message": "Ví dụ: SERVICE_UNAVAILABLE",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/moderation/photos/{report_id}/{photo_no}": {
+      "get": {
+        "operationId": "getModerationPhoto",
+        "tags": [
+          "Moderation"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-implementation": "implemented",
+        "summary": "Xem ảnh ở mọi trạng thái để duyệt (maintainer)",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "photo_no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ảnh WebP đã bỏ metadata",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Lỗi HTTP 401; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Bearer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "error": {
+                        "code": "UNAUTHENTICATED",
+                        "message": "Ví dụ: UNAUTHENTICATED",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lỗi HTTP 403; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "value": {
+                      "error": {
+                        "code": "FORBIDDEN",
+                        "message": "Ví dụ: FORBIDDEN",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lỗi HTTP 404; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Ví dụ: NOT_FOUND",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lỗi HTTP 503; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Số giây chờ trước khi retry."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "error": {
+                        "code": "SERVICE_UNAVAILABLE",
+                        "message": "Ví dụ: SERVICE_UNAVAILABLE",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6128,7 +7456,8 @@
         "required": [
           "receipt",
           "observation",
-          "photos"
+          "photos",
+          "classification"
         ],
         "properties": {
           "receipt": {
@@ -6143,8 +7472,94 @@
               "$ref": "#/components/schemas/ReportPhoto"
             },
             "maxItems": 20
+          },
+          "classification": {
+            "$ref": "#/components/schemas/ReportClassification"
           }
         }
+      },
+      "ReportClassification": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "report_id",
+          "hazard_type",
+          "original_hazard_type",
+          "corrected_at",
+          "editable_until",
+          "hazard_id",
+          "eligibility"
+        ],
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hazard_type": {
+            "type": "string",
+            "enum": [
+              "pothole",
+              "flood",
+              "roadwork",
+              "unknown"
+            ]
+          },
+          "original_hazard_type": {
+            "type": "string",
+            "enum": [
+              "pothole",
+              "flood",
+              "roadwork",
+              "unknown"
+            ]
+          },
+          "corrected_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "ISO 8601 UTC, tối đa milliseconds, ví dụ 2026-11-17T03:00:00.000Z.",
+            "nullable": true
+          },
+          "editable_until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "ISO 8601 UTC, tối đa milliseconds, ví dụ 2026-11-17T03:00:00.000Z.",
+            "nullable": true
+          },
+          "hazard_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "eligibility": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "ineligible",
+              "needs_review"
+            ]
+          }
+        },
+        "description": "Phân loại hiện tại. receipt và observation giữ bản gốc lúc gửi. editable_until chỉ có khi báo cáo còn unknown và chưa sửa; quá mốc này PATCH trả 409."
+      },
+      "ReportTypeCorrectionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hazard_type"
+        ],
+        "properties": {
+          "hazard_type": {
+            "type": "string",
+            "enum": [
+              "pothole",
+              "flood",
+              "roadwork"
+            ]
+          }
+        },
+        "description": "Chỉ đổi unknown sang một loại đã biết, một lần. Gửi lại cùng loại là phát lại, khác loại trả 409."
       },
       "ReportPhoto": {
         "type": "object",
@@ -7204,7 +8619,8 @@
               "future_clock_skew_seconds",
               "route_corridor_m",
               "quick_flag_timeout_seconds",
-              "verification_timeout_seconds"
+              "verification_timeout_seconds",
+              "report_type_edit_window_seconds"
             ],
             "properties": {
               "max_accuracy_m": {
@@ -7226,8 +8642,224 @@
               "verification_timeout_seconds": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "report_type_edit_window_seconds": {
+                "type": "integer",
+                "minimum": 1
               }
             }
+          }
+        }
+      },
+      "ModerationQueueQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "default": "pending"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          }
+        }
+      },
+      "ModerationPhoto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "report_id",
+          "photo_no",
+          "mime_type",
+          "uploaded_at",
+          "captured_at",
+          "caption",
+          "moderation_status",
+          "moderated_at",
+          "hazard_type",
+          "hazard_id",
+          "hazard_status",
+          "url"
+        ],
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "photo_no": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "uploaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "ISO 8601 UTC, tối đa milliseconds, ví dụ 2026-11-17T03:00:00.000Z."
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "ISO 8601 UTC, tối đa milliseconds, ví dụ 2026-11-17T03:00:00.000Z.",
+            "nullable": true
+          },
+          "caption": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "moderation_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ]
+          },
+          "moderated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "ISO 8601 UTC, tối đa milliseconds, ví dụ 2026-11-17T03:00:00.000Z.",
+            "nullable": true
+          },
+          "hazard_type": {
+            "type": "string",
+            "enum": [
+              "pothole",
+              "flood",
+              "roadwork",
+              "unknown"
+            ]
+          },
+          "hazard_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "hazard_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "active",
+              "resolved",
+              "expired",
+              "rejected",
+              null
+            ],
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "format": "uri-reference"
+          }
+        }
+      },
+      "ModerationQueue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data_mode",
+          "status",
+          "items"
+        ],
+        "properties": {
+          "data_mode": {
+            "type": "string",
+            "enum": [
+              "demo",
+              "pilot"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModerationPhoto"
+            },
+            "maxItems": 100
+          }
+        }
+      },
+      "ModerationDecisionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "description": "approved công khai ảnh qua URL evidence có hạn. rejected với ảnh đã duyệt là thu hồi: lần tải kế tiếp trả 404."
+      },
+      "ModerationDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "report_id",
+          "photo_no",
+          "moderation_status",
+          "moderated_at"
+        ],
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "photo_no": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "moderation_status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          },
+          "moderated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "ISO 8601 UTC, tối đa milliseconds, ví dụ 2026-11-17T03:00:00.000Z.",
+            "nullable": true
           }
         }
       },

@@ -40,6 +40,8 @@ export function contributionRoutes(auth:AuthDependencies,pool:Pick<Pool,'query'>
         case 'SE422':throw invalid('Observation or confirmation is in the future.','INVALID_TIMESTAMP');
         case 'SE423':throw invalid('Outside the configured region.','OUTSIDE_PILOT');
         case 'SE413':throw new AppError(413,'PHOTO_LIMIT','Report already has 20 photos.');
+        case 'SE410':throw new AppError(409,'EDIT_WINDOW_CLOSED','The report type can no longer be corrected.');
+        case 'SE412':throw new AppError(409,'REPORT_ALREADY_CLASSIFIED','The report type is already set.');
         default:throw new AppError(503,'SERVICE_UNAVAILABLE','Contribution database unavailable.');
       }
     }
@@ -72,6 +74,15 @@ export function contributionRoutes(auth:AuthDependencies,pool:Pick<Pool,'query'>
   router.get('/reports/:id',login,async(req,res)=>{
     const {result}=await query('SELECT streeteye_private.own_report($1,$2,$3) result',[authenticatedContributor(res).contributor_id,uuid(req.params.id),mode]);
     if(!result) throw missing();res.json(dto(result));
+  });
+  // E4: one unknown -> known correction by the owner. Repeating the same type replays it.
+  router.patch('/reports/:id',login,requireActiveContributor,async(req,res)=>{
+    if(!req.is('application/json')) throw new AppError(415,'UNSUPPORTED_MEDIA_TYPE','Expected JSON.');
+    const rid=uuid(req.params.id);
+    const body=req.body as {hazard_type:string};
+    if(!schema('ReportTypeCorrectionRequest')(body)) throw invalid('Expected hazard_type pothole, flood or roadwork.');
+    const {result}=await query('SELECT streeteye_private.reclassify_report($1,$2,$3,$4) result',[authenticatedContributor(res).contributor_id,rid,mode,body.hazard_type]);
+    res.set('Idempotency-Replayed',String(result.replay)).json(result.body);
   });
   router.post('/reports/:id/photos',login,requireActiveContributor,express.raw({type:['image/jpeg','image/png','image/webp'],limit:'2mb'}),async(req,res)=>{
     const rid=uuid(req.params.id),key=uuid(req.get('Idempotency-Key'));

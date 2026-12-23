@@ -13,6 +13,7 @@
     "metrics": "node scripts/metrics.mjs",
     "mapillary": "node --import tsx src/db/mapillary-cli.ts",
     "mapillary:watch": "node scripts/watch-mapillary.mjs",
+    "moderation": "node --import tsx src/db/moderation-cli.ts",
     "dev": "node --watch --import tsx src/server.ts",
     "mock": "node --import tsx src/mock/server.ts",
     "mock:start": "node dist/mock/server.js",
@@ -34,6 +35,7 @@
     "auth:live": "node --import tsx src/db/auth-live-smoke.ts",
     "integration:live": "node --import tsx src/db/auth-live-smoke.ts --with-report",
     "auth:render": "node --import tsx src/db/auth-live-smoke.ts --render",
+    "auth:email": "node --import tsx src/db/auth-email-cli.ts",
     "report:evidence": "node scripts/report-evidence.mjs",
     "test": "node --import tsx --test tests/*.test.ts",
     "check": "npm run typecheck && npm test && npm run build"

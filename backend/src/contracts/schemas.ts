@@ -59,7 +59,17 @@ export const schemas: Record<string, SchemaObject> = {
     discriminator: { propertyName: 'source', mapping: { manual: '#/components/schemas/ManualReportRequest', sensor_confirmed: '#/components/schemas/SensorReportRequest' } } },
   ReportReceipt: object({ ...resultCommon, report_id: uuid, source: enumeration('manual', 'sensor_confirmed'),
     hazard_id: nullable(uuid), eligible_for_alert: bool }),
-  Report: object({ receipt: ref('ReportReceipt'), observation: ref('ReportRequest'), photos: array(ref('ReportPhoto'), 20) }),
+  Report: object({ receipt: ref('ReportReceipt'), observation: ref('ReportRequest'), photos: array(ref('ReportPhoto'), 20),
+    classification: ref('ReportClassification') }),
+  ReportClassification: {
+    ...object({ report_id: uuid, hazard_type: hazardType, original_hazard_type: hazardType,
+      corrected_at: nullable(timestamp), editable_until: nullable(timestamp), hazard_id: nullable(uuid), eligibility }),
+    description: 'Phân loại hiện tại. receipt và observation giữ bản gốc lúc gửi. editable_until chỉ có khi báo cáo còn unknown và chưa sửa; quá mốc này PATCH trả 409.',
+  },
+  ReportTypeCorrectionRequest: {
+    ...object({ hazard_type: enumeration('pothole', 'flood', 'roadwork') }),
+    description: 'Chỉ đổi unknown sang một loại đã biết, một lần. Gửi lại cùng loại là phát lại, khác loại trả 409.',
+  },
   ReportPhoto: object({ photo_no: integer(1), mime_type: enumeration('image/jpeg', 'image/png', 'image/webp'),
     captured_at: nullable(timestamp), uploaded_at: timestamp, caption: nullable(text(1000)),
     moderation_status: enumeration('pending', 'approved', 'rejected'),
@@ -117,7 +127,24 @@ export const schemas: Record<string, SchemaObject> = {
   ClientConfig: object({ api_version: text(20), policy_version: text(80), confidence_policy_status: enumeration('draft'),
     limits: object(Object.fromEntries(Object.keys(limits).map((key) => [key, integer(1)]))),
     experimental: object({ max_accuracy_m: number(0), future_clock_skew_seconds: integer(), route_corridor_m: number(0),
-      quick_flag_timeout_seconds: integer(1), verification_timeout_seconds: integer(1) }) }),
+      quick_flag_timeout_seconds: integer(1), verification_timeout_seconds: integer(1), report_type_edit_window_seconds: integer(1) }) }),
+  // Maintainer-only photo moderation (C8/C18).
+  // OAS 3.0 forbids an empty required array.
+  ModerationQueueQuery: { type: 'object', additionalProperties: false, properties: {
+    status: { ...enumeration('pending', 'approved', 'rejected'), default: 'pending' }, limit: { ...integer(1, 100), default: 50 } } },
+  ModerationPhoto: object({ report_id: uuid, photo_no: integer(1, 20), mime_type: enumeration('image/jpeg', 'image/png', 'image/webp'),
+    uploaded_at: timestamp, captured_at: nullable(timestamp), caption: nullable(text(1000)),
+    moderation_status: enumeration('pending', 'approved', 'rejected'), moderated_at: nullable(timestamp),
+    hazard_type: hazardType, hazard_id: nullable(uuid),
+    hazard_status: nullable(enumeration('pending', 'active', 'resolved', 'expired', 'rejected')),
+    url: { type: 'string', format: 'uri-reference' } }),
+  ModerationQueue: object({ data_mode: mode, status: enumeration('pending', 'approved', 'rejected'), items: array(ref('ModerationPhoto'), 100) }),
+  ModerationDecisionRequest: {
+    ...object({ decision: enumeration('approved', 'rejected'), reason: text(500) }, ['decision']),
+    description: 'approved công khai ảnh qua URL evidence có hạn. rejected với ảnh đã duyệt là thu hồi: lần tải kế tiếp trả 404.',
+  },
+  ModerationDecision: object({ report_id: uuid, photo_no: integer(1, 20), moderation_status: enumeration('approved', 'rejected'),
+    moderated_at: nullable(timestamp) }),
   // Maps proxy (VietMap). Empty strings are valid: VietMap leaves name/street blank for some results.
   MapAutocompleteQuery: object({ q: { type: 'string', minLength: 2, maxLength: 200 },
     focus_latitude: number(-90, 90), focus_longitude: number(-180, 180) }, ['q']),
@@ -146,5 +173,7 @@ export const schemas: Record<string, SchemaObject> = {
 export const policy = {
   api_version: 'v1', policy_version: 'be04-draft-1', confidence_policy_status: 'draft', limits,
   experimental: { max_accuracy_m: 30, future_clock_skew_seconds: 300, route_corridor_m: 50,
-    quick_flag_timeout_seconds: 4, verification_timeout_seconds: 5 },
+    quick_flag_timeout_seconds: 4, verification_timeout_seconds: 5,
+    // Enforced by streeteye_private.report_type_edit_window() in migration 009. Keep both in step.
+    report_type_edit_window_seconds: 1800 },
 };

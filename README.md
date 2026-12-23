@@ -33,7 +33,7 @@ Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.
 - Trỏ base URL tới host chạy API. Emulator Android mặc định có thể dùng `http://10.0.2.2:3000` khi cấu hình debug cho phép. Bản phát hành dùng HTTPS. Lấy access token từ Supabase Auth phía app, truyền `Authorization: Bearer <access_token>` cho `/me`, báo cáo, ảnh riêng và xác nhận. Không dùng publishable key thay access token.
 - Đọc `GET /api/v1/config`. P1 lấy tuyến qua [bản đồ VietMap](#bản-đồ-vietmap) rồi gửi tuyến GeoJSON và hướng rẽ cho `POST /api/v1/route-snapshots`. Tọa độ theo thứ tự kinh độ, vĩ độ. StreetEye trả hazard và cue dọc tuyến. P3 chỉ cảnh báo khi đủ điều kiện và chưa hết hạn.
 - P2/P4 tạo UUID cho mỗi sự kiện trước khi lưu cục bộ. Gửi `POST /api/v1/reports` hoặc `POST /api/v1/hazards/{hazard_id}/verifications`. Giữ nguyên UUID, thời điểm quan sát, payload và chủ phiên khi thử lại. 201 tạo mới, 200 phát lại biên nhận, 409 xung đột nội dung. Đọc lại qua `GET /api/v1/reports/{report_id}`. Biên nhận thành công có thể kèm `needs_review`.
-- Import [Postman Collection](backend/data/StreetEye.postman_collection.json). Đặt biến môi trường cục bộ `baseUrl`, `accessToken`. Chạy nhóm 01 rồi 02 trên DB demo. Nhóm 02 ghi dữ liệu. Nhóm 03 thao tác riêng với JPEG tối đa 2 MiB, `photoKey` UUID và URL ảnh đã duyệt còn hạn. Nhóm 04 gọi VietMap qua server và tốn hạn mức. Không xuất môi trường chứa token.
+- Import [Postman Collection](backend/data/StreetEye.postman_collection.json). Đặt biến môi trường cục bộ `baseUrl`, `accessToken`. Chạy nhóm 01 rồi 02 trên DB demo. Nhóm 02 ghi dữ liệu. Nhóm 03 thao tác riêng với JPEG tối đa 2 MiB, `photoKey` UUID và URL ảnh đã duyệt còn hạn. Nhóm 04 gọi VietMap qua server và tốn hạn mức. Nhóm 05 cần thêm `maintainerToken` của tài khoản maintainer. Không xuất môi trường chứa token.
 - Tham khảo [tuyến và tọa độ mẫu](backend/data/demo.json). Sau build, chạy `node scripts/catalog-smoke.mjs`, `npm run offline:smoke` và `node scripts/contribution-lock-smoke.mjs` lần lượt trên demo. `npm run auth:live` cần `SUPABASE_PUBLISHABLE_KEY`, tạo và dọn tài khoản thử. Không chạy các lệnh thử ghi này trên dữ liệu thực.
 
 ### Bản đồ VietMap
@@ -52,13 +52,61 @@ Server giữ khóa VietMap loại "default" và gọi VietMap Maps API v4 thay c
 
 Chạy `npm run integration:live` trên máy quản trị với môi trường demo, Supabase thật và đăng nhập khách đã bật. Lệnh mở server loopback, tạo tài khoản thử đánh dấu riêng, gọi `/me` đồng thời, refresh, đọc tuyến và dùng JWT vừa cấp để tạo, gửi lại và đọc report. Mỗi request có mã đối chiếu riêng. Giao dịch ghi dùng kết nối role runtime và được rollback trước khi dọn tài khoản. Nếu bị ngắt, dùng `npm run auth:live -- --cleanup-run <runId>` với đúng mã lượt thử. Lệnh chỉ kiểm tra luồng backend. Để chứng minh lưu bền trên APK, cần đọc lại một report demo đã commit sau khi đóng và mở app.
 
+## Đăng nhập OTP email cho phiên khách
+
+Phiên khách vẫn dùng `POST /auth/v1/signup` ẩn danh. Khi người dùng nhập email, app gắn email vào chính user đó, không tạo user mới. `contributors.auth_user_id` trỏ tới `auth.users.id`, và ID này không đổi khi gắn email, nên `GET /api/v1/me` trả đúng `contributor_id` cũ. Báo cáo đã gửi và outbox chưa gửi vẫn thuộc cùng chủ. `npm run db:verify` có bước kiểm tra việc này trên schema Auth thật.
+
+| Bước | Gọi từ app | Ghi chú |
+| --- | --- | --- |
+| Gắn email cho phiên khách | `supabase.auth.updateUser({ email })` | Supabase gửi mã 6 số theo mẫu "Change email address". |
+| Nhập mã | `verifyOtp({ email, token, type: 'email_change' })`, rồi `refreshSession()` | User giữ nguyên ID, `is_anonymous` chuyển thành false. |
+| Đăng nhập lại (máy mới, sau logout) | `signInWithOtp({ email, options: { shouldCreateUser: false } })`, rồi `verifyOtp({ email, token, type: 'email' })` | Cùng user, cùng `contributor_id`. |
+
+- Không gọi `signUp` hay `signInWithOtp` từ một phiên khách đang có dữ liệu: cả hai mở một user khác và làm các báo cáo của khách bị mồ côi.
+- Nếu `updateUser` trả 422 `email_exists`, email đó đã thuộc một tài khoản khác. Đăng nhập vào tài khoản đó sẽ cho `contributor_id` khác. Báo cáo của phiên khách ở lại tài khoản khách, backend chưa gộp hai tài khoản. App phải gửi hết outbox của khách, hoặc khóa outbox đó (như D4/I2/I5), trước khi chuyển tài khoản.
+- Mỗi email chỉ xin được mã mới sau 60 giây. Mã hết hạn sau `AUTH_OTP_EXPIRY_SECONDS` (mặc định 600 giây).
+
+SMTP mặc định của Supabase chỉ gửi tới thành viên org và giới hạn 2 email/giờ. Trước khi cho người ngoài nhóm thử, cấu hình SMTP riêng trên máy quản trị:
+
+1. Tạo tài khoản SMTP (Resend, Brevo, SendGrid, hoặc Gmail với app password) và xác minh tên miền hay địa chỉ gửi.
+2. Tạo personal access token tại [Supabase account tokens](https://supabase.com/dashboard/account/tokens). Điền `SUPABASE_ACCESS_TOKEN` và các biến `SMTP_*` trong `backend/.env` theo `.env.example`. Không đặt các biến này trên Render.
+3. Chạy `npm run auth:email -- plan` để xem thiết lập sẽ gửi (mật khẩu được ẩn), rồi `npm run auth:email -- apply`. Lệnh lưu SMTP và giới hạn `AUTH_EMAIL_RATE_LIMIT` (mặc định 30 email/giờ). Sau đó lệnh đổi ba mẫu email "Magic link", "Change email address" và "Confirm signup" để chỉ chứa mã `{{ .Token }}`, không chứa link.
+4. `npm run auth:email -- check` liệt kê những gì còn chặn OTP: tắt đăng nhập khách, tắt xác nhận email, thiếu SMTP, giới hạn quá thấp, mẫu email thiếu mã.
+
+Có thể làm tay trong Dashboard: Authentication → Emails → SMTP Settings, sửa ba mẫu trên theo `backend/src/modules/auth/email-config.ts`, rồi chỉnh Rate Limits.
+
+## Sửa loại báo cáo nhanh
+
+`PATCH /api/v1/reports/{report_id}` với body `{"hazard_type":"pothole"}` (hoặc `flood`, `roadwork`). Chỉ chủ báo cáo được sửa, chỉ khi loại hiện tại là `unknown`, chỉ một lần. Hạn sửa là `experimental.report_type_edit_window_seconds` trong `GET /api/v1/config` (1800 giây), tính từ `received_at`. Migration 009 áp dụng đúng hạn này.
+
+- 200 trả phân loại hiện tại. Gửi lại cùng loại cũng trả 200, kèm `Idempotency-Replayed: true`, nên app có thể đưa thao tác này vào outbox. Đổi sang loại khác trả 409 `REPORT_ALREADY_CLASSIFIED`. Quá hạn trả 409 `EDIT_WINDOW_CLOSED`. Báo cáo của người khác trả 404.
+- `receipt`, `observation` và `payload_hash` giữ nguyên bản gốc. Gửi lại `POST /reports` với payload cũ vẫn trả 200. `GET /reports/{id}` có thêm `classification` với loại hiện tại, loại gốc, `corrected_at` và `editable_until`. App dùng `editable_until` để ẩn nút sửa.
+- Báo cáo `unknown` không bao giờ được gộp vào điểm có sẵn, nên điểm mà nó gắn vào là điểm do chính nó tạo. Điểm đó đổi theo loại mới, hạn hiệu lực tính lại theo TTL của loại mới. Nếu điểm còn báo cáo khác, báo cáo rời điểm và chuyển `needs_review`. Server không chạy lại bước ghép điểm, nên điểm vừa đổi loại có thể trùng với một điểm cùng loại ở gần. Maintainer xử lý trường hợp này.
+- Mỗi lần sửa ghi một dòng vào `public.report_type_changes`. Bảng này chỉ được thêm, không được sửa.
+
+## Duyệt ảnh bằng chứng
+
+Ảnh mới tải lên ở trạng thái `pending`. Chỉ ảnh `approved` xuất hiện trong `photos` của hazard, với URL evidence có hạn 15 phút. Contributor có `role=maintainer` duyệt qua API hoặc CLI. Cả hai gọi cùng hàm SQL, kiểm tra quyền maintainer trong DB và ghi lịch sử vào `public.photo_moderation_events`.
+
+| Endpoint | Việc |
+| --- | --- |
+| `GET /api/v1/moderation/photos?status=pending&limit=50` | Hàng đợi. Ảnh pending cũ nhất đứng trước. Không trả contributor hay GPS gốc. |
+| `GET /api/v1/moderation/photos/{report_id}/{photo_no}` | Xem ảnh ở mọi trạng thái. |
+| `POST /api/v1/moderation/photos/{report_id}/{photo_no}/decision` | Body `{"decision":"approved"}` hoặc `{"decision":"rejected","reason":"..."}`. Từ chối một ảnh đã duyệt là thu hồi: lần tải kế tiếp trả 404. |
+
+Duyệt tay cho demo, trên máy quản trị:
+
+1. Đăng nhập app bằng tài khoản người duyệt, nên gắn email để tài khoản không mất khi cài lại app. Lấy `contributor_id` từ `GET /api/v1/me`.
+2. `npm run moderation -- promote <contributor_id>`, rồi đặt `MODERATOR_ID=<contributor_id>` trong `backend/.env`.
+3. `npm run moderation -- list` để xem hàng đợi. `npm run moderation -- show <report_id> <photo_no>` lưu ảnh ra thư mục tạm để xem. Sau đó chạy `approve <report_id> <photo_no>` hoặc `reject <report_id> <photo_no> "<lý do>"`.
+
 ## Xử lý bằng chứng
 
 Migration 008 giữ bán kính tìm ứng viên 20 m, cùng loại, còn hạn và chênh hướng tối đa 25°. Khi chỉ có một ứng viên, hai vị trí phải có sai số báo về tối đa 8 m mỗi điểm và độ lệch ngang theo cả hai hướng không quá 5 m. Nếu không chắc, server trả `needs_review` và không gắn hazard. Đây là ngưỡng thử nghiệm để giảm gộp nhầm đường song song. Chưa có bản đồ định danh từng đoạn đường để phân biệt đường sát nhau hoặc khác cao độ.
 
 Điểm exp-v1 lấy bằng chứng hợp lệ mới nhất của từng người, giảm trọng số theo thời gian và sai số GPS. Từ hai người ủng hộ và 60 điểm mới chuyển active. Một phiếu đã hết không tự ẩn điểm active. Hết hạn bằng chứng khác với có xác nhận đã xử lý. Mỗi lượt khởi động server và mỗi phút có một lần thử tính lại tối đa 50 điểm đến hạn. DB giới hạn tần suất tính theo từng điểm và khóa job chạy đồng thời.
 
-Ảnh của báo cáo chỉ công khai sau khi quản trị viên kiểm tra nội dung và duyệt. URL có hạn, thu hồi duyệt sẽ chặn lần tải kế tiếp. Kiểm thử `npm run offline:smoke` bao gồm việc thu hồi ảnh, chuyển trạng thái, báo cáo đến muộn và đường song song trong giao dịch rollback.
+Ảnh của báo cáo chỉ công khai sau khi maintainer kiểm tra nội dung và duyệt (xem [Duyệt ảnh bằng chứng](#duyệt-ảnh-bằng-chứng)). URL có hạn, thu hồi duyệt sẽ chặn lần tải kế tiếp. Kiểm thử `npm run offline:smoke` chạy trong giao dịch rollback. Kiểm thử này bao gồm thu hồi ảnh, duyệt qua API, sửa loại báo cáo, chuyển trạng thái, báo cáo đến muộn và đường song song. Thêm `-- --preview-pending` để thử cả các migration chưa áp dụng trong cùng giao dịch rollback.
 
 ## Dữ liệu khảo sát và ảnh mốc
 
