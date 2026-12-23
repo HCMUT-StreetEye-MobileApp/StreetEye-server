@@ -198,7 +198,12 @@ export function createMockService(clock: () => Date = () => new Date()) {
     ownReport(id: string, actor: string) {
       const found = [...reports.values()].find((item) => item.receipt.report_id === id && item.actor === actor);
       if (!found) return fail(404, 'NOT_FOUND', 'Report not found.');
-      return { receipt: structuredClone(found.receipt), observation: structuredClone(found.observation), photos: [] };
+      const type = found.observation.hazard_type ?? 'unknown';
+      const window = policy.experimental.report_type_edit_window_seconds * 1000;
+      return { receipt: structuredClone(found.receipt), observation: structuredClone(found.observation), photos: [],
+        classification: { report_id: id, hazard_type: type, original_hazard_type: type, corrected_at: null,
+          editable_until: type === 'unknown' ? new Date(Date.parse(found.receipt.received_at) + window).toISOString() : null,
+          hazard_id: found.receipt.hazard_id, eligibility: found.receipt.eligibility } };
     },
   };
 }

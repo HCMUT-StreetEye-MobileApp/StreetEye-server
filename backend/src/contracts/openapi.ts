@@ -32,14 +32,14 @@ const errorCodes: Record<string, string[]> = {
   '422': ['INVALID_REQUEST', 'INVALID_COORDINATES', 'INVALID_TIMESTAMP', 'OUTSIDE_PILOT'],
   '429': ['RATE_LIMITED'], '500': ['INTERNAL_ERROR'], '503': ['SERVICE_UNAVAILABLE'],
 };
-function errors(statuses: string[]) {
+function errors(statuses: string[], codes: Record<string, string[]> = {}) {
   return Object.fromEntries(statuses.map((status) => [status, response(`Lỗi HTTP ${status}; xem mã ổn định trong body.`, 'Error',
-    Object.fromEntries(errorCodes[status]!.map((code) => [code, { error: { code, message: `Ví dụ: ${code}`, requestId: ids.request } }])),
+    Object.fromEntries((codes[status] ?? errorCodes[status]!).map((code) => [code, { error: { code, message: `Ví dụ: ${code}`, requestId: ids.request } }])),
     status === '429' || status === '503' ? { 'Retry-After': { schema: { type: 'integer', minimum: 1 }, description: 'Số giây chờ trước khi retry.' } }
       : status === '401' ? { 'WWW-Authenticate': { schema: { type: 'string' }, example: 'Bearer' } } : {})]));
 }
 const query = (name: string) => Object.entries(schemas[name]!.properties as Record<string, object>).map(([key, schema]) =>
-  ({ name: key, in: 'query', required: (schemas[name]!.required as string[]).includes(key), schema }));
+  ({ name: key, in: 'query', required: ((schemas[name]!.required ?? []) as string[]).includes(key), schema }));
 const idParam = (name: string) => ({ name, in: 'path', required: true, schema: { type: 'string', format: 'uuid' } });
 const retryHeaders = {
   'Idempotency-Replayed': { schema: { type: 'boolean' }, description: 'false ở 201, true ở 200. Body receipt giữ nguyên lần đầu; header X-Request-Id luôn mới.' },
@@ -64,6 +64,9 @@ const reportReview = { ...examples.reportReceipt, eligibility: 'needs_review', r
 const closedVerification = { ...examples.verificationReceipt, hazard_id: ids.resolved,
   eligibility: 'ineligible', reason_codes: ['HAZARD_CLOSED'], eligible_for_score: false, effective_at_receipt: false };
 
+const classification = { report_id: ids.report, hazard_type: 'pothole', original_hazard_type: 'unknown',
+  corrected_at: '2026-11-17T03:04:00.000Z', editable_until: null, hazard_id: ids.pending, eligibility: 'eligible' };
+
 export const businessPaths: Record<string, Record<string, ApiOperation>> = {
   '/api/v1/config': { get: operation('getClientConfig', 'Config', 'Giới hạn giao thức và phiên bản policy',
     'Các giá trị experimental là cơ sở BE-01, chưa phải ngưỡng đã nghiệm thu thực địa. Không công bố công thức confidence giả.',
@@ -79,7 +82,8 @@ export const businessPaths: Record<string, Record<string, ApiOperation>> = {
       scenarios: ['stale', 'low_accuracy', 'needs_review', 'outside_pilot'] }) },
   '/api/v1/reports/{report_id}': { get: operation('getOwnReport', 'Reports', 'Đọc report của chính contributor',
     'Trả 404 cả khi không tồn tại lẫn thuộc người khác. observation giữ payload quan sát, receipt là ACK ban đầu; không trả payload_hash, storage_key hay actor ID của người khác. Ảnh pending/rejected chỉ chủ sở hữu thấy metadata, url=null.',
-    { '200': response('Report của chủ sở hữu', 'Report', { default: { receipt: examples.reportReceipt, observation: examples.manual, photos: [] } }) },
+    { '200': response('Report của chủ sở hữu', 'Report', { default: { receipt: examples.reportReceipt, observation: examples.manual, photos: [],
+      classification: { ...classification, hazard_type: 'unknown', corrected_at: null, editable_until: '2026-11-17T03:30:00.000Z' } } }) },
     { auth: true, parameters: [idParam('report_id')], errors: ['404'] }) },
   '/api/v1/hazards': { get: operation('listHazards', 'Hazards', 'Hazard đang mở trong viewport',
     'data_mode và bbox bắt buộc; min < max, không vượt kinh tuyến 180 ở v1. Chỉ pending/active còn hạn; thứ tự hazard_id tăng dần. Cursor opaque gắn với bbox/mode/limit, không đổi filter giữa trang. Danh sách này phục vụ preview; offline dùng route-snapshots nguyên khối.',
@@ -110,12 +114,52 @@ export const businessPaths: Record<string, Record<string, ApiOperation>> = {
       scenarios: ['no_images', 'mapillary_down', 'no_cue', 'snapshot_too_large'] }) },
 };
 
+// Production-only operations: the port 3001 mock does not serve these.
+function live(id: string, tag: string, summary: string, description: string, responses: Record<string, ApiResponse>, options: {
+  body?: string; examples?: Record<string, unknown>; parameters?: object[]; errors: string[]; codes?: Record<string, string[]>;
+}): ApiOperation {
+  return { operationId: id, tags: [tag], summary, description, security: [{ bearerAuth: [] }],
+    'x-implementation': 'implemented', 'x-mock-scenarios': [], parameters: options.parameters ?? [],
+    ...(options.body ? { requestBody: { required: true, content: { 'application/json': { schema: ref(options.body),
+      examples: Object.fromEntries(Object.entries(options.examples ?? {}).map(([name, value]) => [name, { value }])) } } } } : {}),
+    responses: { ...responses, ...errors(['401', '403', '404', '500', '503', ...options.errors], options.codes) } };
+}
+const photoNo = { name: 'photo_no', in: 'path', required: true, schema: { type: 'integer', minimum: 1, maximum: 20 } };
+const moderationItem = { report_id: ids.report, photo_no: 1, mime_type: 'image/webp', uploaded_at: '2026-11-17T03:02:00.000Z',
+  captured_at: null, caption: null, moderation_status: 'pending', moderated_at: null, hazard_type: 'pothole',
+  hazard_id: ids.pending, hazard_status: 'pending', url: `/api/v1/moderation/photos/${ids.report}/1` };
+const decision = { report_id: ids.report, photo_no: 1, moderation_status: 'approved', moderated_at: '2026-11-17T03:10:00.000Z' };
+const replayed = { 'Idempotency-Replayed': { schema: { type: 'boolean' }, description: 'true khi yêu cầu lặp lại trạng thái đã có; không ghi lịch sử mới.' } };
+
+export const editPaths: Record<string, Record<string, ApiOperation>> = {
+  '/api/v1/reports/{report_id}': { patch: live('correctReportType', 'Reports', 'Sửa loại báo cáo unknown của chính mình (E4)',
+    'Chỉ chủ báo cáo, chỉ khi loại hiện tại là unknown, một lần, trong report_type_edit_window_seconds (xem /config) tính từ received_at. Không đổi receipt, observation hay payload_hash: gửi lại POST /reports với payload gốc vẫn phát lại 200. Điểm do chính báo cáo này tạo đổi theo loại mới và TTL mới. Nếu điểm còn báo cáo khác, báo cáo rời điểm và chờ duyệt (needs_review). Gửi lại cùng loại trả 200 với Idempotency-Replayed=true.',
+    { '200': response('Phân loại hiện tại sau khi sửa', 'ReportClassification', { corrected: classification }, replayed) },
+    { body: 'ReportTypeCorrectionRequest', examples: { pothole: { hazard_type: 'pothole' } }, parameters: [idParam('report_id')],
+      errors: ['409', '415', '422'], codes: { '409': ['REPORT_ALREADY_CLASSIFIED', 'EDIT_WINDOW_CLOSED'], '422': ['INVALID_REQUEST'] } }) },
+  '/api/v1/moderation/photos': { get: live('listModerationPhotos', 'Moderation', 'Hàng đợi ảnh bằng chứng (maintainer)',
+    'Chỉ contributor role=maintainer còn hoạt động. Mặc định status=pending, cũ nhất trước. Không trả contributor hay GPS gốc. url dẫn tới ảnh riêng cho người duyệt.',
+    { '200': response('Một trang ảnh theo trạng thái', 'ModerationQueue', { pending: { data_mode: 'demo', status: 'pending', items: [moderationItem] } }) },
+    { parameters: query('ModerationQueueQuery'), errors: ['422'] }) },
+  '/api/v1/moderation/photos/{report_id}/{photo_no}/decision': { post: live('moderatePhoto', 'Moderation', 'Duyệt hoặc từ chối một ảnh (maintainer)',
+    'approved: ảnh xuất hiện trong photos của hazard với URL evidence có hạn 15 phút. rejected: ẩn ảnh; với ảnh đã duyệt là thu hồi. Mỗi lần đổi trạng thái ghi một dòng lịch sử. Gửi lại đúng trạng thái hiện tại trả 200 với Idempotency-Replayed=true.',
+    { '200': response('Trạng thái sau quyết định', 'ModerationDecision', { approved: decision }, replayed) },
+    { body: 'ModerationDecisionRequest', examples: { approve: { decision: 'approved' }, revoke: { decision: 'rejected', reason: 'Lộ biển số xe' } },
+      parameters: [idParam('report_id'), photoNo], errors: ['415', '422'], codes: { '422': ['INVALID_REQUEST'] } }) },
+};
+const moderationImage = { '/api/v1/moderation/photos/{report_id}/{photo_no}': { get: {
+  operationId: 'getModerationPhoto', tags: ['Moderation'], security: [{ bearerAuth: [] }], 'x-implementation': 'implemented',
+  summary: 'Xem ảnh ở mọi trạng thái để duyệt (maintainer)', parameters: [idParam('report_id'), photoNo],
+  responses: { '200': { description: 'Ảnh WebP đã bỏ metadata', content: { 'image/webp': { schema: { type: 'string', format: 'binary' } } } },
+    ...errors(['401', '403', '404', '503']) } } } };
+
 export function buildOpenApi() {
   return { ...foundation, info: { title: 'StreetEye API — BE-05 Auth + BE-04 contract', version: '0.4.0',
     description: 'Production serves health, identity, config, hazards, landmarks and route snapshots. Authenticated contributions, private photos and confidence scoring are implemented. Place search and motorcycle routing go through VietMap when VIETMAP_API_KEY is set.' },
   servers: [{ url: '/', description: 'See operation x-implementation.' }],
-  tags: [...foundation.tags, ...['Config', 'Identity', 'Reports', 'Hazards', 'Verifications', 'Landmarks', 'Routes', 'Maps'].map((name) => ({ name }))],
-  paths: { ...foundation.paths, ...businessPaths, ...photoPaths, ...mapPaths },
+  tags: [...foundation.tags, ...['Config', 'Identity', 'Reports', 'Hazards', 'Verifications', 'Landmarks', 'Routes', 'Maps', 'Moderation'].map((name) => ({ name }))],
+  paths: { ...foundation.paths, ...businessPaths, ...photoPaths, ...mapPaths, ...editPaths, ...moderationImage,
+    '/api/v1/reports/{report_id}': { ...businessPaths['/api/v1/reports/{report_id}'], ...editPaths['/api/v1/reports/{report_id}'] } },
   components: { ...foundation.components, securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT',
     description: 'Production: Supabase user access token (kể cả anonymous user), không phải anon/publishable key. Mock: mock-rider-a hoặc mock-rider-b.' } },
     schemas: { ...foundation.components.schemas, ...schemas } },

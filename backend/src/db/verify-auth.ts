@@ -44,6 +44,24 @@ export async function verifyAuthSchema(db: Client) {
     assert.deepEqual((await resolve()).rows[0], { contributor_id: contributor!, role: 'maintainer', disabled: true });
     await db.query('RESET ROLE');
   });
+  await check('Linking an email to an anonymous user keeps the same contributor', async () => {
+    // Supabase updateUser({ email }) + verifyOtp(type 'email_change') keeps auth.users.id and
+    // clears is_anonymous. Contributors are keyed by that ID, so reports and outbox stay owned.
+    const guest = randomUUID(), guestSession = randomUUID(), otherDevice = randomUUID();
+    const resolveGuest = (id: string) => db.query('SELECT * FROM streeteye_private.resolve_contributor($1,$2)', [guest, id]);
+    await db.query('INSERT INTO auth.users(id,is_anonymous) VALUES ($1,true)', [guest]);
+    await db.query('INSERT INTO auth.sessions(id,user_id) VALUES ($1,$2)', [guestSession, guest]);
+    await db.query('SET LOCAL ROLE streeteye_backend');
+    const before = (await resolveGuest(guestSession)).rows[0];
+    await db.query('RESET ROLE');
+    await db.query('UPDATE auth.users SET email=$2,email_confirmed_at=now(),is_anonymous=false WHERE id=$1', [guest, `${guest}@example.invalid`]);
+    // signInWithOtp + verifyOtp(type 'email') on another device opens a new session for the same user.
+    await db.query('INSERT INTO auth.sessions(id,user_id) VALUES ($1,$2)', [otherDevice, guest]);
+    await db.query('SET LOCAL ROLE streeteye_backend');
+    for (const id of [guestSession, otherDevice]) assert.deepEqual((await resolveGuest(id)).rows[0], before);
+    await db.query('RESET ROLE');
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM public.contributors WHERE auth_user_id=$1', [guest])).rows[0].n, 1);
+  });
   await check('Banned/deleted users and expired/revoked sessions are rejected', async () => {
     for (const change of ["banned_until=now()+interval '1 hour'", 'deleted_at=now()']) {
       await db.query(`UPDATE auth.users SET ${change} WHERE id=$1`, [user]);

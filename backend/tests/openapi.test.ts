@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import { readFile } from 'node:fs/promises';
-import { buildOpenApi, businessPaths } from '../src/contracts/openapi.js';
+import { buildOpenApi, businessPaths, editPaths } from '../src/contracts/openapi.js';
 import { createValidator } from '../src/contracts/validation.js';
 
 test('OpenAPI passes schema validation and reference resolution', async () => {
@@ -31,7 +31,7 @@ test('every business request and response example validates against its declared
       checked++;
     }
   };
-  for (const methods of Object.values(businessPaths)) {
+  for (const methods of [...Object.values(businessPaths), ...Object.values(editPaths)]) {
     for (const operation of Object.values(methods)) {
       if (operation.requestBody) validateMedia((operation.requestBody as { content: { 'application/json': Parameters<typeof validateMedia>[0] } }).content['application/json']);
       for (const response of Object.values(operation.responses)) validateMedia(response.content['application/json'] as Parameters<typeof validateMedia>[0]);
