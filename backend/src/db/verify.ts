@@ -234,6 +234,14 @@ export async function verifySchema(db: Client) {
     }
     await rejected('42501', async () => { await db.query('SET LOCAL ROLE anon'); await db.query('SELECT * FROM public.public_hazards'); });
   });
+  await check('deferred constraint triggers run as their owner, not the API role', async () => {
+    // They fire at COMMIT, after the SECURITY DEFINER write functions returned,
+    // as streeteye_backend, which cannot read the tables they check.
+    const invoker=await db.query(`SELECT t.tgname FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+      WHERE NOT t.tgisinternal AND t.tgdeferrable AND NOT p.prosecdef
+        AND t.tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace='public'::regnamespace)`);
+    assert.deepEqual(invoker.rows.map((r) => r.tgname),[]);
+  });
   await db.query('SET CONSTRAINTS ALL IMMEDIATE');
   await db.query('ROLLBACK TO SAVEPOINT all_fixtures; RELEASE SAVEPOINT all_fixtures');
   const leftovers=await db.query('SELECT 1 FROM public.contributors WHERE contributor_id=$1 UNION ALL SELECT 1 FROM auth.users WHERE id=$2',[actor,auth]);

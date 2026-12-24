@@ -17,10 +17,14 @@ const validate=createValidator();
 const ids=[randomUUID(),randomUUID(),randomUUID()];
 let actor=ids[0];
 const roles={};
+// COMMIT runs the deferred constraint triggers as the role of that transaction;
+// RELEASE SAVEPOINT and the final ROLLBACK never do. Run them now, then defer
+// again for the next statement (every deferrable constraint is INITIALLY DEFERRED).
+const commitChecks=()=>db.query('SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED');
 // Emulate separate HTTP transactions inside a rollback-only fixture.
 const adapter={async query(sql,args){
  await db.query('SAVEPOINT http_request');
- try {const rows=await db.query(sql,args);await db.query('RELEASE SAVEPOINT http_request');return rows;}
+ try {const rows=await db.query(sql,args);await commitChecks();await db.query('RELEASE SAVEPOINT http_request');return rows;}
  catch(e){await db.query('ROLLBACK TO SAVEPOINT http_request');await db.query('RELEASE SAVEPOINT http_request');console.error('SQLSTATE',e.code);throw e;}
 },async connect(){
  // The API opens a read transaction for a complete snapshot. Keep its reads
@@ -139,8 +143,8 @@ try{
  const stale=(await post('reports',{...fresh,client_event_id:randomUUID(),observed_at:'2020-01-01T00:00:00Z'}).expect(201)).body;
  assert.deepEqual(stale.reason_codes,['STALE_OBSERVATION']);
  stage='decay';
- await db.query('RESET ROLE');await db.query("UPDATE public.hazards SET expires_at=now()-interval '1 second' WHERE hazard_id=$1",[second.hazard_id]);
- await db.query('SET LOCAL ROLE streeteye_backend');await db.query('SELECT streeteye_private.decay_batch()');
+ await db.query('RESET ROLE');await db.query("UPDATE public.hazards SET expires_at=now()-interval '1 second' WHERE hazard_id=$1",[second.hazard_id]);await commitChecks();
+ await db.query('SET LOCAL ROLE streeteye_backend');await db.query('SELECT streeteye_private.decay_batch()');await commitChecks();
  assert.equal((await api.get('/api/v1/hazards/'+second.hazard_id+'?data_mode=demo').expect(200)).body.status,'expired');
  assert.ok(!(await snapshot()).hazards.some(h=>h.hazard_id===second.hazard_id));
  const expiredObservation={...fresh,client_event_id:randomUUID(),observed_at:new Date(Date.now()-60000).toISOString()};
@@ -150,7 +154,7 @@ try{
  stage='type correction';
  // Points 44 m apart near the dhqg south edge, away from seed hazards and the reports above.
  actor=ids[0];
- const asAdmin=async body=>{await db.query('RESET ROLE');try{return await body();}finally{await db.query('SET LOCAL ROLE streeteye_backend');}};
+ const asAdmin=async body=>{await db.query('RESET ROLE');try{const result=await body();await commitChecks();return result;}finally{await db.query('SET LOCAL ROLE streeteye_backend');}};
  const quick=longitude=>({source:'manual',classification_method:'timeout',hazard_type:'unknown',data_mode:'demo',client_event_id:randomUUID(),
    observed_at:new Date().toISOString(),position:{longitude,latitude:10.878},accuracy_m:4,heading_deg:45});
  const patch=(id,hazard_type)=>api.patch('/api/v1/reports/'+id).set(auth).send({hazard_type});
