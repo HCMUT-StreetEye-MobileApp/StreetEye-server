@@ -31,9 +31,23 @@
 
 Một kết nối DB riêng chạy [truy vấn đối chiếu](scripts/report-evidence.sql) sau khi ghi và xác nhận `reports=1, receipts=1, matches=1`. Đã dọn riêng tài khoản và dữ liệu thử. Kết quả xác nhận lưu bền qua API trong lượt thử. Chưa kiểm tra việc đóng, mở lại APK hoặc khôi phục phiên trên điện thoại.
 
-Hai lần dò Mapillary theo hướng mốc mẫu đều trả về danh sách rỗng. Không phê duyệt ảnh thay thế. Chờ tọa độ và nguồn khảo sát.
-
 Trên Windows, đồng hồ chậm xấp xỉ 11 giây. Yêu cầu local với token mới trả 401. Bản thử chờ 14 giây sau mỗi lần cấp token đã chạy đạt luồng đăng nhập, đọc tuyến, tạo, gửi lại, đọc báo cáo, rollback và đăng xuất với dung sai 5 giây. Luồng trực tiếp trên Render đạt ngay, không cần thêm thời gian chờ.
+
+### Đồng bộ với [Mobile PR 27](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/pull/27)
+
+Sau khi PR được gộp, nhập thêm tuyến `bk` theo [kịch bản Bách Khoa](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/blob/e250b71cc0343c2a8b78ccc86ab32fa0962caf1f/lib/services/demo/demo_trip.dart). PostGIS xác nhận đa giác bao trọn tuyến. Chạy thử lại sau khi nạp cho 0 tuyến mới, bỏ qua cả 3. Kiểm tra phân trang, bán kính, tách chế độ dữ liệu và ghép chỉ dẫn bằng `node scripts/catalog-smoke.mjs` đều đạt.
+
+| Tuyến mẫu | Điểm trả về trên Render | Mốc rẽ | Đối chiếu |
+| --- | --- | --- | --- |
+| `dhqg` | 2 | 1 | Giữ nguyên hai điểm gốc |
+| `q10` | 3 | 1 | Hai điểm gốc và một điểm công trình nằm trong hành lang chung với tuyến Bách Khoa |
+| `bk` | 3 | 1 | Ổ gà, công trình, ngập. Đúng chỉ dẫn rẽ trái vào Tô Hiến Thành. Điểm đến trả `NO_ELIGIBLE_CUE` nên dùng lời báo đến nơi của app |
+
+Tổng cộng có 7 điểm mẫu riêng biệt. [Bài thử triển khai](scripts/deploy-smoke.mjs) kiểm tra loại và vị trí từng điểm, mã phiên bản tuyến, nội dung chỉ dẫn, điểm đến và điều kiện lưu ảnh ngoại tuyến.
+
+ĐHQG và tuyến Quận 10 ban đầu chưa có ảnh đạt yêu cầu. Tại mốc mới, sau khi xem các ảnh cùng hướng, chọn [ảnh ban ngày của sg_front_1 / Mapillary (CC BY-SA)](https://www.mapillary.com/app/?pKey=606153098457223) cho **demo**. Camera hướng 159°, cách mốc khoảng 32 m, thấy đèn tín hiệu và tòa nhà xanh trắng phía đối diện. Yêu cầu trực tuyến `c90fcb1a-7f84-43af-bcb6-cf24a3e01bf2` trả ảnh kèm ghi công và `offline_allowed=false`. Yêu cầu ngoại tuyến `5daa3a42-0a61-4bb2-8bc5-729712151e50` giữ chỉ dẫn chữ và bỏ ảnh. Liên kết ảnh có hạn tối đa một giờ. Chạy `npm run mapillary:watch -- --once` trước buổi thử và giữ tiến trình `npm run mapillary:watch` trên máy quản trị nếu thử lâu. Chưa có khảo sát thực địa.
+
+Trên Windows, nhánh thử cục bộ của Mobile dựa trên `e250b71` đã qua 234/234 kiểm thử Flutter và phân tích tĩnh. Nhánh này bổ sung cách ghi mã đối chiếu HTTP khi cần và khắc phục lỗi dọn SQLite trong bộ test. Chưa có bằng chứng hiển thị ảnh hoặc đồng bộ hàng đợi trên thiết bị.
 
 ### Liên hệ với các issue Mobile
 
@@ -84,7 +98,7 @@ Mã request HTTP ở lượt tích hợp Auth trên loopback cho phép đối ch
 
 | Người phối hợp | Phép thử cần chạy | Minh chứng cần giữ |
 | --- | --- | --- |
-| P5 | Trước khi nộp bài, kiểm tra lại SHA deploy, điểm demo còn hạn và phản hồi sau khi service ngủ | URL công khai, commit deploy, kết quả readiness và hai tuyến, thời gian khởi động lại |
+| P5 | Trước khi nộp bài, kiểm tra lại SHA deploy, điểm demo còn hạn và phản hồi sau khi service ngủ | URL công khai, commit deploy, kết quả readiness và ba tuyến, thời gian khởi động lại |
 | P1, P3, P4 | Cài APK trên Android 13, tắt server phát triển, mở hai tuyến, thử mất mạng và đổi tuyến | Phiên bản APK, video hoặc ảnh màn hình có mốc và trạng thái khi thiếu ảnh. Kiểm tra hết hạn cache và không ghi đè bằng tuyến cũ |
 | P2, P4, P5 | Báo nhanh, tắt mạng, mở lại app, gửi lại cùng payload, xác nhận hoặc bỏ qua sau chuyến. Thử từ chối quyền GPS | Trạng thái hàng đợi và phản hồi, mã request, kết quả kiểm tra DB. Mục bỏ qua không có report |
 | P2, P3, P5 | Đối chiếu sự kiện trong app với HTTP theo lần thử và khoảng giờ, phân loại 4xx, 5xx, hủy, replay | Tổng lượt, mẫu số, số lỗi, p95, phiên bản, giới hạn mẫu và quyết định cải tiến. Ẩn thông tin cá nhân |

@@ -26,7 +26,9 @@ Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.
 1. Sao chép `backend/.env.example` thành `backend/.env` nếu máy chưa có file. Đặt `SUPABASE_URL` là HTTPS origin, bật Anonymous Sign-ins nếu dùng phiên khách. Dùng khóa ký ES256/RS256. Giữ đồng hồ tự đồng bộ.
 2. Máy quản trị dùng `DIRECT_URL` session pooler 5432. Mã hóa ký tự đặc biệt trong mật khẩu theo URL. Giữ `DB_SSL=verify-full`, đặt `DB_SSL_CA_PATH=certs/server-ca.crt` nếu cần CA của dự án. Không thêm tham số SSL vào URL.
 3. Với DB mới, chạy `npm run db:status`, `npm run db:dry-run`, kiểm tra thay đổi rồi `npm run db:migrate`. Lần đầu cấp role, đặt URL pooler 6543 trong `DATABASE_URL` theo mẫu rồi dùng `npm run db:runtime` để cập nhật login hạn chế trong .env. Với DB đã cấp role, dùng URL hạn chế sẵn có. Chạy `npm run db:verify` và `npm run db:ready`.
-4. Chọn `DATA_MODE=demo`, chạy `npm run db:seed` một lần. Sau 24 giờ, chạy `npm run db:refresh-demo` trước lượt demo mới. Lệnh chỉ thêm đợt mới cho điểm mẫu hết hạn, không thay mốc rẽ hoặc sửa lịch sử. Cùng manifest và điểm còn hạn sẽ được bỏ qua. Mẫu ở trạng thái pending, chưa đủ bằng chứng để cảnh báo bằng giọng nói.
+4. Chọn `DATA_MODE=demo`, chạy `npm run db:seed` để nhập các tuyến còn thiếu. Sau 24 giờ, chạy `npm run db:refresh-demo` trước lượt demo mới. Lệnh chỉ thêm đợt mới cho điểm mẫu hết hạn, giữ nguyên mốc rẽ và lịch sử. API có thể trả `alert_eligible=true` cho điểm `pending`. Khi đó ứng dụng cần giữ nhãn chưa xác minh.
+
+Tệp mẫu có ba tuyến trong hai khu vực. Tuyến `bk` khớp 28 tọa độ của [DemoTrip.q10 trên Mobile](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/blob/e250b71cc0343c2a8b78ccc86ab32fa0962caf1f/lib/services/demo/demo_trip.dart), từ cổng Bách Khoa đến 300 Tô Hiến Thành. Dùng `route_revision=demo-trip-q10-1` để đối chiếu. Tuyến `q10` cũ vẫn phục vụ các bài thử trước đó. Hai tuyến có thể cùng thấy một điểm trong hành lang tìm kiếm. Tọa độ và mức độ các chướng ngại chỉ dùng để mô phỏng.
 
 ## Tích hợp Android
 
