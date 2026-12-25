@@ -92,13 +92,20 @@ export function alignIntervals(coordinates: [number, number][], steps: { distanc
 
 export class VietMap implements MapProvider {
   constructor(private readonly key: string, private readonly timeoutMs = 5000,
-    private readonly request: typeof fetch = fetch, private readonly base = 'https://maps.vietmap.vn/api/') {}
+    private readonly request: typeof fetch = fetch, private readonly base = 'https://maps.vietmap.vn/api/',
+    private readonly reserve?: (operation: string) => Promise<boolean>) {}
 
   /** Calls one API. Retries once after a network error or 5xx; 401/423/429 are final. */
   private async read(path: string, params: [string, string][]): Promise<unknown> {
     const url = new URL(path, this.base);
     url.search = new URLSearchParams([['apikey', this.key], ...params]).toString();
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (this.reserve) {
+        let allowed: boolean;
+        try { allowed = await this.reserve(path.split('/')[0]!); }
+        catch { throw new MapProviderError('unavailable'); }
+        if (!allowed) throw new MapProviderError('quota');
+      }
       let response: Response;
       try {
         response = await this.request(url, { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs) });

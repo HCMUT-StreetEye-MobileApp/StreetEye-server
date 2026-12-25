@@ -29,6 +29,7 @@ const schema = z.object({
   // Per VietMap API (autocomplete, place, route). Trial allows 500/day, so keep a margin.
   MAPS_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000000).default(450),
   MAPS_PER_MINUTE_LIMIT: z.coerce.number().int().min(1).max(10000).default(60),
+  MAPS_CLIENT_PER_MINUTE_LIMIT: z.coerce.number().int().min(1).max(10000).default(15),
 }).superRefine((value, context) => {
   if (value.SUPABASE_URL) {
     try {

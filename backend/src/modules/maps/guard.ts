@@ -1,5 +1,4 @@
-// In-memory protection for the VietMap quota. One Render instance serves the API,
-// so process memory is enough; a restart only resets the counters early.
+// Fast local limits. PostgreSQL separately counts every actual outbound attempt.
 
 /** A small map with per-entry expiry; the oldest entry goes first when full. */
 export class TtlCache<V> {

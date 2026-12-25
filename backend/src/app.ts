@@ -22,8 +22,10 @@ import { mapRoutes, mapsFromConfig, type MapsDependencies } from './modules/maps
 
 export function createApp(config: AppConfig, checkDatabase: DatabaseCheck, log: Logger = logger,
   auth: AuthDependencies = { verifyToken: createTokenVerifier(config), resolveContributor: createContributorRepository(undefined) },
-  pool?: Pool, contributionDb: Pick<Pool,'query'> | undefined = pool, maps: MapsDependencies = mapsFromConfig(config)) {
+  pool?: Pool, contributionDb: Pick<Pool,'query'> | undefined = pool, maps: MapsDependencies = mapsFromConfig(config,pool)) {
   const app = express();
+  // Trust only the closest ingress on Render. Direct local requests cannot choose their IP.
+  if (config.RENDER_GIT_COMMIT) app.set('trust proxy', 1);
   app.disable('x-powered-by');
   // Disable forced HTTPS upgrades only for local HTTP development.
   app.use(helmet({

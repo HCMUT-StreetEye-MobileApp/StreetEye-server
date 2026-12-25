@@ -289,6 +289,42 @@ test('the server-side quota answers 429 once a limit is reached', async () => {
   assert.equal(calls.length, 1, 'cached results are still served');
 });
 
+test('client throttle leaves capacity for another caller and does not charge cached results', async () => {
+  const {provider,calls}=fakeProvider();
+  const render=parseEnv({NODE_ENV:'test',RENDER_GIT_COMMIT:'a'.repeat(40)});
+  const app=createApp(render,async ()=>'up',quiet,undefined,undefined,undefined,
+    deps(provider,{clientLimit:1,perMinuteLimit:2,now:()=>0}));
+  const ask=(q:string,ip:string)=>request(app).get('/api/v1/maps/autocomplete?q='+q).set('X-Forwarded-For',ip);
+  await ask('one','192.0.2.1').expect(200);
+  await ask('two','192.0.2.8, 192.0.2.1').expect(429).expect('Retry-After','60');
+  await ask('one','192.0.2.1').expect(200);
+  await ask('two','192.0.2.2').expect(200);
+  assert.equal(calls.length,2);
+});
+
+test('a local request cannot elect a new budget with forwarded headers', async () => {
+  const app=appWith(deps(fakeProvider().provider,{clientLimit:1,now:()=>0}));
+  await request(app).get('/api/v1/maps/place?ref_id=one').set('X-Forwarded-For','192.0.2.1').expect(200);
+  await request(app).get('/api/v1/maps/place?ref_id=two').set('X-Forwarded-For','192.0.2.2').expect(429);
+});
+
+test('every provider attempt reserves budget, even after retry and client recreation', async () => {
+  const fake=fakeFetch(json({},503),json([]));
+  const operations:string[]=[];
+  const make=()=>new VietMap('test',5000,fake.request,undefined,async operation=>operations.push(operation)<=2);
+  assert.deepEqual(await make().autocomplete('BK',bk),[]);
+  await assert.rejects(make().autocomplete('BK',bk),{kind:'quota'});
+  assert.deepEqual(operations,['autocomplete','autocomplete','autocomplete']);
+  assert.equal(fake.urls.length,2);
+});
+
+test('a missing quota database never falls through to the provider',async()=>{
+  const mock=fakeFetch(json([]));
+  const api=new VietMap('test',5000,mock.request,undefined,async()=>{throw Error('private failure');});
+  await request(appWith(deps(api))).get('/api/v1/maps/autocomplete?q=BK').expect(503);
+  assert.equal(mock.urls.length,0);
+});
+
 test('map examples match their schemas', () => {
   for (const [schema, value] of [
     ['MapSuggestionList', mapExamples.suggestions], ['MapPlace', mapExamples.place],

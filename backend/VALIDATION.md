@@ -1,5 +1,22 @@
 # StreetEye · Nghiệm thu backend cho Assignment 3
 
+## Đối chiếu bản Android và các môi trường ngày 25/12/2026
+
+[Bản Android ad852ab](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/actions/runs/51730035255) tải từ GitHub Actions có SHA-256 `67a5e0377e58b06aa8dfdc3766a1e73799e215256b65ecd0402804712807bb20` khớp công bố. Tệp chứa gói `vn.hcmut.streeteye`. Kiểm tra tĩnh ba kiến trúc cho thấy địa chỉ API của APK khác cấu hình P5. Chưa cài tệp trên thiết bị.
+
+| Lượt đọc ngay trước khi thêm giới hạn VietMap | ĐHQG | Quận 10 cũ | Bách Khoa | Gợi ý “Bach Khoa” |
+| --- | --- | --- | --- | --- |
+| [Render P5](https://streeteye-api.onrender.com/health/ready) | 2 điểm | 3 điểm | 3 điểm | 503 MAPS_UNAVAILABLE |
+| [Render ghi trong APK](https://streeteye-api-5zc3.onrender.com/health/ready) | 0 điểm | 0 điểm | 3 điểm | 200, 10 kết quả |
+
+Cả hai dịch vụ trả một mốc cho mỗi tuyến. Các lượt đọc trên dùng HTTPS công khai. Chỉ môi trường P5 được đối chiếu với DB bằng quyền quản trị. Để kiểm tra lại, chạy `npm run deploy:smoke -- <origin>` với đúng địa chỉ. Nếu thiếu điểm, người quản trị DB tương ứng kiểm tra `db:status`, nguồn dữ liệu, chế độ demo và hạn điểm trước khi dùng `npm run db:refresh-demo`. Không chuyển JWT giữa hai hệ thống. Bản Mobile này dùng OSRM để lập tuyến. Kết quả gợi ý trên chỉ kiểm tra API VietMap trực tiếp.
+
+[PR 2 của canxphung](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-server/pull/2) bổ sung bản đồ, kiểm duyệt ảnh và sửa quyền trigger. Trước migration 011, báo cáo đủ điều kiện tạo điểm gặp SQLSTATE 42501 khi kiểm tra ràng buộc cuối giao dịch, API trả 503. Trường hợp thiếu sai số GPS ở lượt thử Dart dưới đây không kích hoạt lỗi này. Chạy lại `node scripts/contribution-smoke.mjs --preview-pending` rồi `npm run offline:smoke` sau 010 và 011 đều đạt, gồm cả kiểm tra ràng buộc bằng role runtime, từ chối người không có quyền, duyệt và thu hồi ảnh. Giao dịch thử đã hoàn tác.
+
+P5 bổ sung bộ đếm theo ngày trên DB và giới hạn từng máy. Bộ kiểm tra đạt 108/108 ca Node.js, 18 ca cấu trúc DB và 7 ca về xác thực, phân quyền khi chạy thử migration 012. Bộ kiểm tra dùng nhà cung cấp mô phỏng cho lỗi, giới hạn và thử lại. Không suy ra khả năng chịu tải thực tế từ các kết quả này.
+
+Nhánh thử Mobile cục bộ dựa trên ad852ab giữ Sentry của nhóm, thêm đối chiếu mã yêu cầu khi bật cờ thử nghiệm. Flutter 3.50.4 trên Windows đạt 261/261 ca và phân tích tĩnh không phát hiện lỗi. Kết quả này không đại diện cho một lượt chạy APK trên Android.
+
 ## Kiểm tra tích hợp ngày 25/12/2026
 
 Đối chiếu [Mobile 5128cdb](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/tree/5128cdbacbeaedaf750302dc1c126fcd4687875a) với API 0.4.0. Phần kiểm thử sau dùng dữ liệu tổng hợp.

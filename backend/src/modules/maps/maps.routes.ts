@@ -1,5 +1,6 @@
-import { createHash } from 'node:crypto';
-import { Router } from 'express';
+import { createHash, randomUUID } from 'node:crypto';
+import { Router, type Request } from 'express';
+import type { Pool } from 'pg';
 import type { AppConfig } from '../../config/env.js';
 import { limits } from '../../contracts/schemas.js';
 import { createValidator } from '../../contracts/validation.js';
@@ -13,13 +14,20 @@ export interface MapsDependencies {
   provider?: MapProvider | undefined;
   dailyLimit: number;
   perMinuteLimit: number;
+  clientLimit?: number;
   now?: () => number;
 }
 
-export function mapsFromConfig(config: AppConfig): MapsDependencies {
+export function mapsFromConfig(config: AppConfig, pool?: Pick<Pool,'query'>): MapsDependencies {
+  const reserve = async (operation:string) => {
+    if(!pool) throw new Error('Map budget unavailable');
+    const result=await pool.query('SELECT streeteye_private.reserve_map_call($1,$2) ok',[operation,config.MAPS_DAILY_LIMIT]);
+    return result.rows[0]?.ok === true;
+  };
   return {
-    provider: config.VIETMAP_API_KEY ? new VietMap(config.VIETMAP_API_KEY, config.MAPS_TIMEOUT_MS) : undefined,
+    provider: config.VIETMAP_API_KEY ? new VietMap(config.VIETMAP_API_KEY, config.MAPS_TIMEOUT_MS, fetch, undefined, reserve) : undefined,
     dailyLimit: config.MAPS_DAILY_LIMIT, perMinuteLimit: config.MAPS_PER_MINUTE_LIMIT,
+    clientLimit: config.MAPS_CLIENT_PER_MINUTE_LIMIT,
   };
 }
 
@@ -49,13 +57,22 @@ function meters(a: LatLng, b: LatLng) {
 export function mapRoutes(deps: MapsDependencies, log: Logger = () => {}) {
   const now = deps.now ?? Date.now;
   const quota = new Quota(deps.dailyLimit, deps.perMinuteLimit, now);
+  const salt=randomUUID();
+  const clients = new TtlCache<Quota>(24*60*60_000, 2048, now);
   const suggestions = new TtlCache<Suggestion[]>(10 * 60_000, 500, now);
   const places = new TtlCache<Place>(24 * 60 * 60_000, 1000, now);
   const router = Router();
 
-  async function call<T>(operation: string, work: (provider: MapProvider) => Promise<T>): Promise<T> {
+  async function call<T>(req:Request, operation: string, work: (provider: MapProvider) => Promise<T>): Promise<T> {
     const provider = deps.provider;
     if (!provider) throw unavailable();
+    const id=createHash('sha256').update(salt).update(req.ip ?? 'unknown').digest('hex');
+    let client=clients.get(id);
+    if(!client){
+      client=new Quota(Math.max(1,Math.ceil(deps.dailyLimit/4)),deps.clientLimit ?? 15,now);
+      clients.set(id,client);
+    }
+    if (!client.take(operation)) throw limited();
     if (!quota.take(operation)) throw limited();
     try {
       return await work(provider);
@@ -83,7 +100,7 @@ export function mapRoutes(deps: MapsDependencies, log: Logger = () => {}) {
     const key = [text.toLowerCase(), focus.latitude, focus.longitude].join('|');
     let items = suggestions.get(key);
     if (!items) {
-      items = await call('autocomplete', (provider) => provider.autocomplete(text, focus));
+      items = await call(req, 'autocomplete', (provider) => provider.autocomplete(text, focus));
       suggestions.set(key, items);
     }
     res.set('Cache-Control', 'no-store').json({ items });
@@ -96,7 +113,7 @@ export function mapRoutes(deps: MapsDependencies, log: Logger = () => {}) {
     if (!refId) throw invalid('Invalid query parameters.');
     let place = places.get(refId);
     if (!place) {
-      const found = await call('place', (provider) => provider.place(refId));
+      const found = await call(req, 'place', (provider) => provider.place(refId));
       if (!found) throw new AppError(404, 'NOT_FOUND', 'Place not found.');
       places.set(refId, found);
       place = found;
@@ -117,7 +134,7 @@ export function mapRoutes(deps: MapsDependencies, log: Logger = () => {}) {
     if (straight < 10) throw invalid('Origin and destination are the same place.', 'INVALID_COORDINATES');
     if (straight > limits.max_route_length_m) throw tooLong();
 
-    const path = await call('route', (provider) => provider.route(body.origin, body.destination, vehicle));
+    const path = await call(req, 'route', (provider) => provider.route(body.origin, body.destination, vehicle));
     if (!path) throw invalid('No route found between these points.', 'NO_ROUTE');
     // The app sends this geometry to /route-snapshots, which accepts at most 50 km and 2000 points.
     if (path.distance > limits.max_route_length_m || path.coordinates.length > limits.max_route_points) throw tooLong();

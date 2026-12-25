@@ -242,6 +242,19 @@ export async function verifySchema(db: Client) {
         AND t.tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace='public'::regnamespace)`);
     assert.deepEqual(invoker.rows.map((r) => r.tgname),[]);
   });
+  await check('Map budgets persist per operation, reset on a new day and stay private', async () => {
+    // These fixture changes stay in the rollback-only verification savepoint.
+    await db.query("INSERT INTO streeteye_private.map_usage VALUES('route','2000-01-01',999) ON CONFLICT(operation) DO UPDATE SET usage_day='2000-01-01',used=999");
+    await db.query('SET LOCAL ROLE streeteye_backend');
+    const reserve=async ()=>(await db.query("SELECT streeteye_private.reserve_map_call('route',2) ok")).rows[0].ok;
+    assert.deepEqual([await reserve(),await reserve(),await reserve()],[true,true,false]);
+    await rejected('42501',()=>db.query('SELECT * FROM streeteye_private.map_usage'));
+    await db.query('RESET ROLE');
+    for(const role of ['anon','authenticated','service_role']){
+      const row=(await db.query("SELECT has_function_privilege($1,'streeteye_private.reserve_map_call(text,integer)','EXECUTE') ok",[role])).rows[0];
+      assert.equal(row.ok,false);
+    }
+  });
   await db.query('SET CONSTRAINTS ALL IMMEDIATE');
   await db.query('ROLLBACK TO SAVEPOINT all_fixtures; RELEASE SAVEPOINT all_fixtures');
   const leftovers=await db.query('SELECT 1 FROM public.contributors WHERE contributor_id=$1 UNION ALL SELECT 1 FROM auth.users WHERE id=$2',[actor,auth]);
