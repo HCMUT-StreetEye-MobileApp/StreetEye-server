@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import { readFile } from 'node:fs/promises';
-import { buildOpenApi, businessPaths, editPaths } from '../src/contracts/openapi.js';
+import { buildOpenApi, businessPaths, moderationPaths } from '../src/contracts/openapi.js';
 import { createValidator } from '../src/contracts/validation.js';
 
 test('OpenAPI passes schema validation and reference resolution', async () => {
@@ -15,9 +15,9 @@ test('exported contract is synchronized with source and has distinct operation I
   const exported = JSON.parse(await readFile(new URL('../src/docs/openapi.json', import.meta.url), 'utf8'));
   assert.deepEqual(exported, buildOpenApi());
   const operations = Object.values(businessPaths).flatMap(Object.values);
-  assert.equal(operations.length, 9);
+  assert.equal(operations.length, 10);
   assert.equal(new Set(operations.map((op) => op.operationId)).size, operations.length);
-  assert.equal(operations.filter((op) => op['x-implementation'] === 'implemented').length, 9);
+  assert.equal(operations.filter((op) => op['x-implementation'] === 'implemented').length, 10);
 });
 
 test('every business request and response example validates against its declared schema', () => {
@@ -31,7 +31,7 @@ test('every business request and response example validates against its declared
       checked++;
     }
   };
-  for (const methods of [...Object.values(businessPaths), ...Object.values(editPaths)]) {
+  for (const methods of [...Object.values(businessPaths), ...Object.values(moderationPaths)]) {
     for (const operation of Object.values(methods)) {
       if (operation.requestBody) validateMedia((operation.requestBody as { content: { 'application/json': Parameters<typeof validateMedia>[0] } }).content['application/json']);
       for (const response of Object.values(operation.responses)) validateMedia(response.content['application/json'] as Parameters<typeof validateMedia>[0]);

@@ -1,5 +1,5 @@
 -- Deferred constraint triggers fire at COMMIT, after the SECURITY DEFINER write
--- functions (submit_event, decay_batch, reclassify_report, ...) have returned.
+-- functions (submit_event, decay_batch, classify_report, ...) have returned.
 -- They then run as the session role. streeteye_backend has no table privileges,
 -- so every write that inserted or updated a hazard failed at COMMIT with 42501
 -- (permission denied for table hazards) and the API answered 503.
