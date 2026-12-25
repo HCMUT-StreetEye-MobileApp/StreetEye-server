@@ -4,12 +4,24 @@ import request from 'supertest';
 import express from 'express';
 import { createApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
-import { errorHandler } from '../src/http/errors.js';
+import { AppError, errorHandler } from '../src/http/errors.js';
 import type { DatabaseStatus } from '../src/db/database.js';
 
 const config = parseEnv({ NODE_ENV: 'test' });
 const quiet = () => {};
 const appFor = (status: DatabaseStatus) => createApp(config, async () => status, quiet);
+
+test('production backoff defaults for busy servers preserve an explicit Retry-After', async()=>{
+  const app=express();
+  app.get('/:status', (req,res)=>{
+    if(req.query.wait) res.set('Retry-After','300');
+    throw new AppError(Number(req.params.status),'TEMPORARY','Try again.');
+  });
+  app.use(errorHandler(quiet));
+  await request(app).get('/503').expect(503).expect('Retry-After','5');
+  await request(app).get('/429').expect(429).expect('Retry-After','60');
+  await request(app).get('/503?wait=yes').expect(503).expect('Retry-After','300');
+});
 
 test('liveness remains healthy without invoking the database', async () => {
   const app = createApp(config, async () => { throw new Error('Database must not be called'); }, quiet);

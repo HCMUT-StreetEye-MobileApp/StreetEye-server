@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "StreetEye API — BE-05 Auth + BE-04 contract",
+    "title": "StreetEye API",
     "version": "0.4.0",
     "description": "Production serves health, identity, config, hazards, landmarks and route snapshots. Authenticated contributions, private photos and confidence scoring are implemented. Place search and motorcycle routing go through VietMap when VIETMAP_API_KEY is set."
   },
@@ -1520,7 +1520,7 @@
           "Reports"
         ],
         "summary": "Đọc report của chính contributor",
-        "description": "Trả 404 cả khi không tồn tại lẫn thuộc người khác. observation giữ payload quan sát, receipt là ACK ban đầu; không trả payload_hash, storage_key hay actor ID của người khác. Ảnh pending/rejected chỉ chủ sở hữu thấy metadata, url=null.",
+        "description": "Trả 404 nếu không tồn tại hoặc thuộc người khác. observation và receipt giữ nguyên dữ liệu ban đầu. Đọc classification để hiển thị loại hiện tại và hạn chỉnh sửa. URL ảnh riêng yêu cầu token của chủ báo cáo.",
         "security": [
           {
             "bearerAuth": []
@@ -1609,16 +1609,17 @@
                         "accuracy_m": 10,
                         "observed_at": "2026-11-17T03:00:00.000Z"
                       },
-                      "photos": [],
                       "classification": {
                         "report_id": "20000000-0000-4000-8000-000000000001",
+                        "hazard_id": "10000000-0000-4000-8000-000000000001",
                         "hazard_type": "unknown",
                         "original_hazard_type": "unknown",
+                        "eligibility": "eligible",
                         "corrected_at": null,
-                        "editable_until": "2026-11-17T03:30:00.000Z",
-                        "hazard_id": "10000000-0000-4000-8000-000000000001",
-                        "eligibility": "eligible"
-                      }
+                        "applied_to_hazard": false,
+                        "editable_until": "2026-11-17T03:30:00.000Z"
+                      },
+                      "photos": []
                     }
                   }
                 }
@@ -1964,19 +1965,23 @@
         }
       },
       "patch": {
-        "operationId": "correctReportType",
+        "operationId": "classifyReport",
         "tags": [
           "Reports"
         ],
-        "summary": "Sửa loại báo cáo unknown của chính mình (E4)",
-        "description": "Chỉ chủ báo cáo, chỉ khi loại hiện tại là unknown, một lần, trong report_type_edit_window_seconds (xem /config) tính từ received_at. Không đổi receipt, observation hay payload_hash: gửi lại POST /reports với payload gốc vẫn phát lại 200. Điểm do chính báo cáo này tạo đổi theo loại mới và TTL mới. Nếu điểm còn báo cáo khác, báo cáo rời điểm và chờ duyệt (needs_review). Gửi lại cùng loại trả 200 với Idempotency-Replayed=true.",
+        "summary": "Phân loại báo nhanh sau chuyến đi",
+        "description": "Chủ báo cáo manual chưa rõ loại được chọn một lần trong 30 phút từ received_at. Gửi lại cùng lựa chọn trả kết quả cũ. applied_to_hazard cho biết điểm trên bản đồ có được cập nhật hay không. Giữ nguyên điểm đã có xác nhận, đã đóng hoặc có nguy cơ trùng.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
         "x-implementation": "implemented",
-        "x-mock-scenarios": [],
+        "x-mock-scenarios": [
+          "default",
+          "rate_limited",
+          "unavailable"
+        ],
         "parameters": [
           {
             "name": "report_id",
@@ -1986,6 +1991,20 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "X-Mock-Scenario",
+            "in": "header",
+            "required": false,
+            "description": "CHỈ mock port 3001; không phải tham số nghiệp vụ. Production bỏ qua header này.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "default",
+                "rate_limited",
+                "unavailable"
+              ]
+            }
           }
         ],
         "requestBody": {
@@ -1993,7 +2012,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReportTypeCorrectionRequest"
+                "$ref": "#/components/schemas/ReportClassificationRequest"
               },
               "examples": {
                 "pothole": {
@@ -2007,7 +2026,7 @@
         },
         "responses": {
           "200": {
-            "description": "Phân loại hiện tại sau khi sửa",
+            "description": "Phân loại đã lưu",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -2020,12 +2039,6 @@
                   ]
                 },
                 "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
-              },
-              "Idempotency-Replayed": {
-                "schema": {
-                  "type": "boolean"
-                },
-                "description": "true khi yêu cầu lặp lại trạng thái đã có; không ghi lịch sử mới."
               }
             },
             "content": {
@@ -2037,12 +2050,57 @@
                   "corrected": {
                     "value": {
                       "report_id": "20000000-0000-4000-8000-000000000001",
+                      "hazard_id": "10000000-0000-4000-8000-000000000001",
                       "hazard_type": "pothole",
                       "original_hazard_type": "unknown",
-                      "corrected_at": "2026-11-17T03:04:00.000Z",
-                      "editable_until": null,
-                      "hazard_id": "10000000-0000-4000-8000-000000000001",
-                      "eligibility": "eligible"
+                      "eligibility": "eligible",
+                      "corrected_at": "2026-11-17T03:05:00.000Z",
+                      "applied_to_hazard": true,
+                      "editable_until": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Lỗi HTTP 400; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_JSON": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_JSON",
+                        "message": "Ví dụ: INVALID_JSON",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_REQUEST",
+                        "message": "Ví dụ: INVALID_REQUEST",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
                     }
                   }
                 }
@@ -2161,7 +2219,7 @@
             }
           },
           "409": {
-            "description": "Lỗi HTTP 409; xem mã ổn định trong body.",
+            "description": "Báo cáo đã phân loại hoặc hết thời gian chỉnh sửa",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -2186,7 +2244,7 @@
                     "value": {
                       "error": {
                         "code": "REPORT_ALREADY_CLASSIFIED",
-                        "message": "Ví dụ: REPORT_ALREADY_CLASSIFIED",
+                        "message": "Không thể đổi loại báo cáo.",
                         "requestId": "90000000-0000-4000-8000-000000000001"
                       }
                     }
@@ -2195,7 +2253,60 @@
                     "value": {
                       "error": {
                         "code": "EDIT_WINDOW_CLOSED",
-                        "message": "Ví dụ: EDIT_WINDOW_CLOSED",
+                        "message": "Không thể đổi loại báo cáo.",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Lỗi HTTP 413; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "PAYLOAD_TOO_LARGE": {
+                    "value": {
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "Ví dụ: PAYLOAD_TOO_LARGE",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "ROUTE_TOO_LARGE": {
+                    "value": {
+                      "error": {
+                        "code": "ROUTE_TOO_LARGE",
+                        "message": "Ví dụ: ROUTE_TOO_LARGE",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "SNAPSHOT_TOO_LARGE": {
+                    "value": {
+                      "error": {
+                        "code": "SNAPSHOT_TOO_LARGE",
+                        "message": "Ví dụ: SNAPSHOT_TOO_LARGE",
                         "requestId": "90000000-0000-4000-8000-000000000001"
                       }
                     }
@@ -2275,6 +2386,75 @@
                       "error": {
                         "code": "INVALID_REQUEST",
                         "message": "Ví dụ: INVALID_REQUEST",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "INVALID_COORDINATES": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_COORDINATES",
+                        "message": "Ví dụ: INVALID_COORDINATES",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "INVALID_TIMESTAMP": {
+                    "value": {
+                      "error": {
+                        "code": "INVALID_TIMESTAMP",
+                        "message": "Ví dụ: INVALID_TIMESTAMP",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  },
+                  "OUTSIDE_PILOT": {
+                    "value": {
+                      "error": {
+                        "code": "OUTSIDE_PILOT",
+                        "message": "Ví dụ: OUTSIDE_PILOT",
+                        "requestId": "90000000-0000-4000-8000-000000000001"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Lỗi HTTP 429; xem mã ổn định trong body.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "Client quản lý cache snapshot theo expires_at; HTTP response không cache tự động."
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Số giây chờ trước khi retry."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Ví dụ: RATE_LIMITED",
                         "requestId": "90000000-0000-4000-8000-000000000001"
                       }
                     }
@@ -7450,31 +7630,20 @@
           }
         }
       },
-      "Report": {
+      "ReportClassificationRequest": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "receipt",
-          "observation",
-          "photos",
-          "classification"
+          "hazard_type"
         ],
         "properties": {
-          "receipt": {
-            "$ref": "#/components/schemas/ReportReceipt"
-          },
-          "observation": {
-            "$ref": "#/components/schemas/ReportRequest"
-          },
-          "photos": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReportPhoto"
-            },
-            "maxItems": 20
-          },
-          "classification": {
-            "$ref": "#/components/schemas/ReportClassification"
+          "hazard_type": {
+            "type": "string",
+            "enum": [
+              "pothole",
+              "flood",
+              "roadwork"
+            ]
           }
         }
       },
@@ -7483,17 +7652,23 @@
         "additionalProperties": false,
         "required": [
           "report_id",
+          "hazard_id",
           "hazard_type",
           "original_hazard_type",
+          "eligibility",
           "corrected_at",
           "editable_until",
-          "hazard_id",
-          "eligibility"
+          "applied_to_hazard"
         ],
         "properties": {
           "report_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "hazard_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           },
           "hazard_type": {
             "type": "string",
@@ -7513,6 +7688,14 @@
               "unknown"
             ]
           },
+          "eligibility": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "ineligible",
+              "needs_review"
+            ]
+          },
           "corrected_at": {
             "type": "string",
             "format": "date-time",
@@ -7527,39 +7710,38 @@
             "description": "ISO 8601 UTC, tối đa milliseconds, ví dụ 2026-11-17T03:00:00.000Z.",
             "nullable": true
           },
-          "hazard_id": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "eligibility": {
-            "type": "string",
-            "enum": [
-              "eligible",
-              "ineligible",
-              "needs_review"
-            ]
+          "applied_to_hazard": {
+            "type": "boolean"
           }
-        },
-        "description": "Phân loại hiện tại. receipt và observation giữ bản gốc lúc gửi. editable_until chỉ có khi báo cáo còn unknown và chưa sửa; quá mốc này PATCH trả 409."
+        }
       },
-      "ReportTypeCorrectionRequest": {
+      "Report": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "hazard_type"
+          "receipt",
+          "observation",
+          "classification",
+          "photos"
         ],
         "properties": {
-          "hazard_type": {
-            "type": "string",
-            "enum": [
-              "pothole",
-              "flood",
-              "roadwork"
-            ]
+          "receipt": {
+            "$ref": "#/components/schemas/ReportReceipt"
+          },
+          "observation": {
+            "$ref": "#/components/schemas/ReportRequest"
+          },
+          "classification": {
+            "$ref": "#/components/schemas/ReportClassification"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportPhoto"
+            },
+            "maxItems": 20
           }
-        },
-        "description": "Chỉ đổi unknown sang một loại đã biết, một lần. Gửi lại cùng loại là phát lại, khác loại trả 409."
+        }
       },
       "ReportPhoto": {
         "type": "object",

@@ -220,9 +220,9 @@ export async function verifySchema(db: Client) {
   });
   await check('RLS and ACLs close direct Data API access to tables, views and functions', async () => {
     const tables=['contributors','hazards','reports','verifications','report_photos','score_snapshots','hazard_events',
-      'landmarks','turn_cues','landmark_images','landmark_image_links','cue_images','report_type_changes','photo_moderation_events'];
+      'landmarks','turn_cues','landmark_images','landmark_image_links','cue_images','photo_moderation_events'];
     const rows=await db.query('SELECT relname,relrowsecurity FROM pg_class WHERE relnamespace=\'public\'::regnamespace AND relname=ANY($1::text[])',[tables]);
-    assert.equal(rows.rowCount,14); assert.ok(rows.rows.every((r) => r.relrowsecurity));
+    assert.equal(rows.rowCount,13); assert.ok(rows.rows.every((r) => r.relrowsecurity));
     for (const role of ['anon','authenticated','service_role']) {
       const acl=await db.query(`SELECT c.relname FROM pg_class c WHERE c.relnamespace='public'::regnamespace
         AND c.relname=ANY($2::text[]) AND (has_table_privilege($1,c.oid,'SELECT') OR has_table_privilege($1,c.oid,'INSERT')
@@ -233,6 +233,14 @@ export async function verifySchema(db: Client) {
         AND starts_with(proname,'streeteye_') AND has_function_privilege($1,oid,'EXECUTE')`,[role]); assert.equal(rpc.rowCount,0);
     }
     await rejected('42501', async () => { await db.query('SET LOCAL ROLE anon'); await db.query('SELECT * FROM public.public_hazards'); });
+  });
+  await check('deferred constraint triggers run as their owner, not the API role', async () => {
+    // They fire at COMMIT, after the SECURITY DEFINER write functions returned,
+    // as streeteye_backend, which cannot read the tables they check.
+    const invoker=await db.query(`SELECT t.tgname FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+      WHERE NOT t.tgisinternal AND t.tgdeferrable AND NOT p.prosecdef
+        AND t.tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace='public'::regnamespace)`);
+    assert.deepEqual(invoker.rows.map((r) => r.tgname),[]);
   });
   await db.query('SET CONSTRAINTS ALL IMMEDIATE');
   await db.query('ROLLBACK TO SAVEPOINT all_fixtures; RELEASE SAVEPOINT all_fixtures');

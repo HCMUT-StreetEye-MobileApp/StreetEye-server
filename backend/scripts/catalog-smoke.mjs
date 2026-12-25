@@ -13,8 +13,10 @@ const schema=createValidator();
 const samples=JSON.parse(await readFile(new URL('../data/demo.json',import.meta.url),'utf8')).regions;
 try {
   for(const r of samples){
-    const [min,max]=[r.boundary.coordinates[0][0],r.boundary.coordinates[0][2]];
-    const query={data_mode:'demo',min_longitude:min[0],min_latitude:min[1],max_longitude:max[0],max_latitude:max[1],limit:1};
+    const ring=r.boundary.coordinates[0];
+    const x=ring.map(p=>p[0]), y=ring.map(p=>p[1]);
+    const query={data_mode:'demo',min_longitude:Math.min(...x),min_latitude:Math.min(...y),
+      max_longitude:Math.max(...x),max_latitude:Math.max(...y),limit:1};
     const list=async(q,status=200)=>(await request(app).get('/api/v1/hazards').query(q).expect(status)).body;
     const first=await list(query);
     assert.ok(schema('HazardList')(first));

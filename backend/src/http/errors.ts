@@ -29,7 +29,9 @@ export function errorHandler(log: Logger): ErrorRequestHandler {
     }
     response.locals.errorCode=code;
     if (status >= 500) log('http.unexpected_error', { requestId: response.locals.requestId });
-    if (status === 429) response.set('Retry-After','60');
+    if ((status === 429 || status === 503) && !response.hasHeader('Retry-After')) {
+      response.set('Retry-After',status === 429 ? '60' : '5');
+    }
     if (status === 401 && !response.hasHeader('WWW-Authenticate')) response.set('WWW-Authenticate', 'Bearer realm="StreetEye"');
     response.status(status).json({ error: { code, message, requestId: response.locals.requestId } });
   };

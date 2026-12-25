@@ -83,7 +83,7 @@ main().catch((error: unknown) => {
     : code === 'SE403' ? 'MODERATOR_ID is not an active maintainer. Run promote first.'
     : code === 'SE404' ? 'Photo unavailable in DATA_MODE.'
     : error instanceof Error && error.message.startsWith('Invalid environment:') ? error.message
-    : 'Moderation command failed. Check DIRECT_URL, TLS CA and that migration 009 is applied.';
+    : 'Moderation command failed. Check DIRECT_URL, TLS CA and that migration 010 is applied.';
   console.error(message);
   process.exitCode = 1;
 });
