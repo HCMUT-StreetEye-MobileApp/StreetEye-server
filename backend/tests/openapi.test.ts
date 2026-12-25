@@ -8,16 +8,16 @@ import { createValidator } from '../src/contracts/validation.js';
 
 test('OpenAPI passes schema validation and reference resolution', async () => {
   const api = await SwaggerParser.validate(fileURLToPath(new URL('../src/docs/openapi.json', import.meta.url)));
-  assert.equal(api.info.version, '0.3.0');
+  assert.equal(api.info.version, '0.4.0');
 });
 
 test('exported contract is synchronized with source and has distinct operation IDs', async () => {
   const exported = JSON.parse(await readFile(new URL('../src/docs/openapi.json', import.meta.url), 'utf8'));
   assert.deepEqual(exported, buildOpenApi());
   const operations = Object.values(businessPaths).flatMap(Object.values);
-  assert.equal(operations.length, 9);
+  assert.equal(operations.length, 10);
   assert.equal(new Set(operations.map((op) => op.operationId)).size, operations.length);
-  assert.equal(operations.filter((op) => op['x-implementation'] === 'implemented').length, 9);
+  assert.equal(operations.filter((op) => op['x-implementation'] === 'implemented').length, 10);
 });
 
 test('every business request and response example validates against its declared schema', () => {

@@ -40,6 +40,9 @@ try{
  if(process.argv.includes('--preview-matching')){
    await db.query(await readFile(new URL('../migrations/008_parallel_road_matching.sql',import.meta.url),'utf8'));
  }
+ if(process.argv.includes('--preview-classification')){
+   await db.query(await readFile(new URL('../migrations/009_post_ride_classification.sql',import.meta.url),'utf8'));
+ }
  for(const id of ids){
    await db.query('INSERT INTO auth.users(id) VALUES($1)',[id]);
    await db.query('INSERT INTO public.contributors(contributor_id,auth_user_id) VALUES($1,$1)',[id]);
@@ -142,6 +145,49 @@ try{
  const expiredAck=(await post('reports',expiredObservation).expect(201)).body;
  assert.equal(expiredAck.hazard_id,null);
  assert.deepEqual(expiredAck.reason_codes,['NEEDS_REVIEW']);
+ stage='post-ride classification';
+ actor=ids[0];
+ const flag={...report,classification_method:'timeout',hazard_type:'unknown',client_event_id:randomUUID(),
+   observed_at:new Date().toISOString(),position:{longitude:106.8023,latitude:10.8823}};
+ const ack=(await post('reports',flag).expect(201)).body;
+ assert.ok(ack.hazard_id);
+ const endpoint='/api/v1/reports/'+ack.report_id;
+ const readFlag=async()=> (await api.get(endpoint).set(auth).expect(200)).body;
+ const patch=(path,hazard_type)=>api.patch(path).set(auth).send({hazard_type});
+ const initial=await readFlag();
+ assert.ok(validate('Report')(initial));
+ assert.equal(Date.parse(initial.classification.editable_until)-Date.parse(ack.received_at),1800000);
+ actor=ids[1];
+ await patch(endpoint,'pothole').expect(404);
+ actor=ids[0];
+ await patch('/api/v1/reports/'+rid,'pothole').expect(409);
+ const fixed=(await patch(endpoint,'pothole').expect(200)).body;
+ assert.ok(validate('ReportClassification')(fixed));
+ assert.equal(fixed.original_hazard_type,'unknown');
+ assert.equal(fixed.applied_to_hazard,true);
+ assert.equal(fixed.editable_until,null);
+ assert.deepEqual((await patch(endpoint,'pothole').expect(200)).body,fixed);
+ assert.equal((await patch(endpoint,'roadwork').expect(409)).body.error.code,'REPORT_ALREADY_CLASSIFIED');
+ const updated=await readFlag();
+ assert.deepEqual(updated.classification,fixed);
+ assert.deepEqual(updated.observation,initial.observation);
+ assert.deepEqual(updated.receipt,ack);
+ assert.deepEqual((await post('reports',flag).expect(200)).body,ack);
+ assert.equal((await api.get('/api/v1/hazards/'+ack.hazard_id+'?data_mode=demo').expect(200)).body.hazard_type,'pothole');
+ const secondFlag=(await post('reports',{...flag,client_event_id:randomUUID()}).expect(201)).body;
+ const secondPath='/api/v1/reports/'+secondFlag.report_id;
+ const conflict=(await patch(secondPath,'pothole').expect(200)).body;
+ assert.equal(conflict.applied_to_hazard,false);
+ const incomplete=(await post('reports',{...flag,accuracy_m:null,client_event_id:randomUUID()}).expect(201)).body;
+ const agedFlag=(await post('reports',{...flag,accuracy_m:null,client_event_id:randomUUID()}).expect(201)).body;
+ const reviewed=(await patch('/api/v1/reports/'+incomplete.report_id,'flood').expect(200)).body;
+ assert.equal(reviewed.eligibility,'needs_review');
+ assert.equal(reviewed.applied_to_hazard,false);
+ await db.query('RESET ROLE');
+ await db.query("UPDATE public.reports SET received_at=received_at-interval '31 minutes' WHERE report_id=$1",[agedFlag.report_id]);
+ await db.query('SET LOCAL ROLE streeteye_backend');
+ assert.equal((await patch('/api/v1/reports/'+agedFlag.report_id,'flood').expect(409)).body.error.code,'EDIT_WINDOW_CLOSED');
+ console.log('Passed: post-ride correction, ownership, expiry, map collision, receipt preservation and replay.');
  stage='receipt evidence';
  await db.query('RESET ROLE');
  const evidence=await readFile(new URL('./report-evidence.sql',import.meta.url),'utf8');

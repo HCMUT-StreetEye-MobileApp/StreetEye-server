@@ -393,6 +393,19 @@
           ]
         },
         {
+          "name": "Phân loại sau chuyến đi (409 với báo cáo đã chọn loại)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/reports/{{reportId}}",
+            "header": [{"key":"Content-Type","value":"application/json"}],
+            "auth": {"type":"bearer","bearer":[{"key":"token","value":"{{accessToken}}","type":"string"}]},
+            "body": {"mode":"raw","raw":"{\"hazard_type\":\"pothole\"}","options":{"raw":{"language":"json"}}}
+          },
+          "event": [{"listen":"test","script":{"type":"text/javascript","exec":[
+            "pm.test('Báo cáo flood đã phân loại', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().error.code).to.eql('REPORT_ALREADY_CLASSIFIED'); });"
+          ]}}]
+        },
+        {
           "name": "Xác nhận điểm của báo cáo",
           "request": {
             "method": "POST",

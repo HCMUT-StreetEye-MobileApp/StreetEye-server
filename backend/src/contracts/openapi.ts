@@ -58,6 +58,12 @@ function operation(id: string, tag: string, summary: string, description: string
   };
 }
 const sample = catalog();
+const originalClassification = { report_id: ids.report, hazard_id: ids.pending, hazard_type: 'unknown',
+  original_hazard_type: 'unknown', eligibility: 'eligible', corrected_at: null, applied_to_hazard: false,
+  editable_until: '2026-11-17T03:30:00.000Z' };
+const classificationConflict = response('Báo cáo đã phân loại hoặc hết thời gian chỉnh sửa', 'Error',
+  Object.fromEntries(['REPORT_ALREADY_CLASSIFIED','EDIT_WINDOW_CLOSED'].map(code =>
+    [code,{error:{code,message:'Không thể đổi loại báo cáo.',requestId:ids.request}}])));
 const reportIneligible = { ...examples.reportReceipt, eligibility: 'ineligible', reason_codes: ['STALE_OBSERVATION'], hazard_id: null, eligible_for_alert: false };
 const reportReview = { ...examples.reportReceipt, eligibility: 'needs_review', reason_codes: ['MISSING_ACCURACY'], hazard_id: null, eligible_for_alert: false };
 const closedVerification = { ...examples.verificationReceipt, hazard_id: ids.resolved,
@@ -77,9 +83,17 @@ export const businessPaths: Record<string, Record<string, ApiOperation>> = {
     { auth: true, body: 'ReportRequest', examples: { quickFlag: examples.manual, sensorConfirmed: examples.sensor }, errors: ['409', '413', '415'],
       scenarios: ['stale', 'low_accuracy', 'needs_review', 'outside_pilot'] }) },
   '/api/v1/reports/{report_id}': { get: operation('getOwnReport', 'Reports', 'Đọc report của chính contributor',
-    'Trả 404 cả khi không tồn tại lẫn thuộc người khác. observation giữ payload quan sát, receipt là ACK ban đầu; không trả payload_hash, storage_key hay actor ID của người khác. Ảnh pending/rejected chỉ chủ sở hữu thấy metadata, url=null.',
-    { '200': response('Report của chủ sở hữu', 'Report', { default: { receipt: examples.reportReceipt, observation: examples.manual, photos: [] } }) },
-    { auth: true, parameters: [idParam('report_id')], errors: ['404'] }) },
+    'Trả 404 nếu không tồn tại hoặc thuộc người khác. observation và receipt giữ nguyên dữ liệu ban đầu. Đọc classification để hiển thị loại hiện tại và hạn chỉnh sửa. URL ảnh riêng yêu cầu token của chủ báo cáo.',
+    { '200': response('Report của chủ sở hữu', 'Report', { default: { receipt: examples.reportReceipt,
+      observation: examples.manual, classification: originalClassification, photos: [] } }) },
+    { auth: true, parameters: [idParam('report_id')], errors: ['404'] }),
+    patch: operation('classifyReport', 'Reports', 'Phân loại báo nhanh sau chuyến đi',
+      'Chủ báo cáo manual chưa rõ loại được chọn một lần trong 30 phút từ received_at. Gửi lại cùng lựa chọn trả kết quả cũ. applied_to_hazard cho biết điểm trên bản đồ có được cập nhật hay không. Giữ nguyên điểm đã có xác nhận, đã đóng hoặc có nguy cơ trùng.',
+      { '200': response('Phân loại đã lưu', 'ReportClassification', { corrected: { ...originalClassification,
+        hazard_type:'pothole', corrected_at:'2026-11-17T03:05:00.000Z', editable_until:null, applied_to_hazard:true } }),
+        '409': classificationConflict },
+      { auth:true, body:'ReportClassificationRequest', examples:{ pothole:{hazard_type:'pothole'} },
+        parameters:[idParam('report_id')], errors:['404','413','415'] }) },
   '/api/v1/hazards': { get: operation('listHazards', 'Hazards', 'Hazard đang mở trong viewport',
     'data_mode và bbox bắt buộc; min < max, không vượt kinh tuyến 180 ở v1. Chỉ pending/active còn hạn; thứ tự hazard_id tăng dần. Cursor opaque gắn với bbox/mode/limit, không đổi filter giữa trang. Danh sách này phục vụ preview; offline dùng route-snapshots nguyên khối.',
     { '200': response('Một trang preview', 'HazardList', { default: { data_mode: 'demo', generated_at: examples.reportReceipt.received_at,
@@ -110,7 +124,7 @@ export const businessPaths: Record<string, Record<string, ApiOperation>> = {
 };
 
 export function buildOpenApi() {
-  return { ...foundation, info: { title: 'StreetEye API — BE-05 Auth + BE-04 contract', version: '0.3.0',
+  return { ...foundation, info: { title: 'StreetEye API', version: '0.4.0',
     description: 'Production serves health, identity, config, hazards, landmarks and route snapshots. Authenticated contributions, private photos and confidence scoring are implemented.' },
   servers: [{ url: '/', description: 'See operation x-implementation.' }],
   tags: [...foundation.tags, ...['Config', 'Identity', 'Reports', 'Hazards', 'Verifications', 'Landmarks', 'Routes'].map((name) => ({ name }))],

@@ -47,7 +47,7 @@ export function createApp(config: AppConfig, checkDatabase: DatabaseCheck, log: 
   app.get('/openapi.json', (_request, response) => { response.json(openapi); });
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, {
     customSiteTitle: 'StreetEye API — ' + openapi.info.version,
-    swaggerOptions: { validatorUrl: null, supportedSubmitMethods: ['get','post'] },
+    swaggerOptions: { validatorUrl: null, supportedSubmitMethods: ['get','post','patch'] },
   }));
   app.use(notFound);
   app.use(errorHandler(log));

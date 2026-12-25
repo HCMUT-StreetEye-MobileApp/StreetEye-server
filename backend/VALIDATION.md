@@ -1,6 +1,24 @@
 # StreetEye · Nghiệm thu backend cho Assignment 3
 
-**Ngày 13/12/2026 · P5 · Môi trường demo**
+## Kiểm tra tích hợp ngày 25/12/2026
+
+Đối chiếu [Mobile 5128cdb](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/tree/5128cdbacbeaedaf750302dc1c126fcd4687875a) với API 0.4.0. Phần kiểm thử sau dùng dữ liệu tổng hợp.
+
+| Phép kiểm tra | Quan sát |
+| --- | --- |
+| `npm run check` | TypeScript, 66/66 test, build đạt. Swagger và Postman cùng mô tả 15 thao tác trên 14 đường dẫn. |
+| Supabase | Chạy thử 009 rồi rollback, 16 kiểm tra cấu trúc và 6 kiểm tra quyền đạt. Sau khi áp dụng 009 không còn migration chờ. |
+| `node scripts/contribution-smoke.mjs --preview-classification` trước khi áp dụng 009 | Tạo báo nhanh chưa rõ loại, phân loại sau chuyến đi, đọc lại và gửi lại biên nhận cũ đạt. Đã thử khác chủ, quá hạn, đổi lần thứ hai, thiếu độ chính xác và xung đột vị trí. Giao dịch thử đã hoàn tác. Sau migration dùng `npm run offline:smoke` không kèm cờ preview. |
+| Render và dữ liệu mẫu | Lần gọi đầu tới health mất 19,895 giây. API trả gói tuyến trống điểm do hết hạn. Làm mới đúng 4 điểm demo rồi kiểm tra lại, mỗi vùng có 2 điểm và 1 chỉ dẫn. Thời gian đo ở máy gọi, chưa đủ để suy ra độ trễ trung bình. |
+| `npm run auth:render` | Phiên khách Supabase thật, 5 yêu cầu đồng thời cùng tài khoản, làm mới 200, báo cáo rỗng 422, đăng xuất rồi gọi lại 401. Tài khoản thử đã được dọn. |
+
+### Liên hệ với các issue Mobile
+
+- [#21](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/issues/21) và [#25](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/issues/25) liên quan đến lựa chọn tuyến. API phản hồi theo `route_revision` mà client gửi. Client cần bỏ phản hồi cũ và giữ đúng tuyến khi mất mạng.
+- [#24](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/issues/24) liên quan đến thời điểm hiện phiếu. Máy chủ đánh dấu `TOO_FAR` nếu khoảng cách vượt 30 m cộng sai số GPS hợp lệ. Phiếu đã nhận có thể chưa được tính điểm.
+- [#26](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/issues/26) liên quan đến hàng đợi. API đặt `Retry-After` mặc định 5 giây cho lỗi 503 và 60 giây cho 429, giữ nguyên giá trị đã chỉ định. Kiểm thử có trường hợp 300 giây. Phía app cần kiểm tra thời điểm gửi lại.
+
+## Biên bản ngày 13/12/2026 · P5 · Môi trường demo
 
 Máy Windows, Node.js 24, Express 5 và Supabase thật. Các ca kiểm tra HTTP chạy trên loopback và trên [API Render](https://streeteye-api.onrender.com/health/ready) theo từng môi trường ghi bên dưới. Chưa có APK Android 13 để kiểm thử trên thiết bị.
 

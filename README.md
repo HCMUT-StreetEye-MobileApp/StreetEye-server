@@ -30,6 +30,8 @@ Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.
 
 ## Tích hợp Android
 
+Ứng dụng Flutter đọc `STREETEYE_API`, `STREETEYE_DATA_MODE=demo`, `STREETEYE_SUPABASE_URL` và `STREETEYE_SUPABASE_ANON_KEY` khi build. Dùng publishable key của cùng dự án Supabase, bật đăng nhập ẩn danh. Chỉ truyền cấu hình phía client vào app. Giữ tệp môi trường máy chủ ở backend.
+
 - Trỏ base URL tới host chạy API. Emulator Android mặc định có thể dùng `http://10.0.2.2:3000` khi cấu hình debug cho phép. Bản phát hành dùng HTTPS. Lấy access token từ Supabase Auth phía app, truyền `Authorization: Bearer <access_token>` cho `/me`, báo cáo, ảnh riêng và xác nhận. Không dùng publishable key thay access token.
 - Đọc `GET /api/v1/config`. P1 cung cấp tuyến GeoJSON và hướng rẽ cho `POST /api/v1/route-snapshots`. Tọa độ theo thứ tự kinh độ, vĩ độ. StreetEye trả hazard và cue dọc tuyến. Việc tính đường đi thuộc phía bản đồ. P3 chỉ cảnh báo khi đủ điều kiện và chưa hết hạn.
 - P2/P4 tạo UUID cho mỗi sự kiện trước khi lưu cục bộ. Gửi `POST /api/v1/reports` hoặc `POST /api/v1/hazards/{hazard_id}/verifications`. Giữ nguyên UUID, thời điểm quan sát, payload và chủ phiên khi thử lại. 201 tạo mới, 200 phát lại biên nhận, 409 xung đột nội dung. Đọc lại qua `GET /api/v1/reports/{report_id}`. Biên nhận thành công có thể kèm `needs_review`.
@@ -39,6 +41,14 @@ Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.
 ### Kiểm tra phiên và report qua HTTP
 
 Chạy `npm run integration:live` trên máy quản trị với môi trường demo, Supabase thật và đăng nhập khách đã bật. Lệnh mở server loopback, tạo tài khoản thử đánh dấu riêng, gọi `/me` đồng thời, refresh, đọc tuyến và dùng JWT vừa cấp để tạo, gửi lại và đọc report. Mỗi request có mã đối chiếu riêng. Giao dịch ghi dùng kết nối role runtime và được rollback trước khi dọn tài khoản. Nếu bị ngắt, dùng `npm run auth:live -- --cleanup-run <runId>` với đúng mã lượt thử. Lệnh chỉ kiểm tra luồng backend. Để chứng minh lưu bền trên APK, cần đọc lại một report demo đã commit sau khi đóng và mở app.
+
+### Phân loại sau chuyến đi
+
+Từ API 0.4.0 và migration 009, `GET /api/v1/reports/{report_id}` trả thêm `classification`. Nếu báo nhanh của mình còn loại `unknown` và chưa qua `editable_until`, gọi `PATCH /api/v1/reports/{report_id}` kèm Bearer token và JSON `{"hazard_type":"pothole"}`. Ba loại là `pothole`, `flood`, `roadwork`. Mốc 30 phút tính từ `received_at` được công bố qua `experimental.report_type_edit_window_seconds` của config.
+
+Máy chủ trả 200 cho lần sửa đầu và lần lặp lại cùng lựa chọn. Trả 409 với `REPORT_ALREADY_CLASSIFIED` khi đổi lần nữa hoặc với `EDIT_WINDOW_CLOSED` khi đã hết hạn. Đọc hoặc sửa báo cáo của người khác nhận 404. Quan sát và biên nhận ban đầu vẫn giữ nguyên. Ứng dụng dùng `classification.hazard_type` để hiển thị loại hiện tại.
+
+Chỉ đổi điểm trên bản đồ khi đó là điểm chưa rõ loại, đang chờ, còn hạn, do duy nhất báo cáo này tạo, chưa có phiếu và không xung đột với điểm cùng loại gần đó. Trường `applied_to_hazard` cho biết kết quả. Nếu điểm được đổi, hệ thống tính lại hạn từ lúc quan sát và chấm điểm lại. Báo cáo thiếu độ chính xác GPS vẫn chờ xem xét.
 
 ## Xử lý bằng chứng
 

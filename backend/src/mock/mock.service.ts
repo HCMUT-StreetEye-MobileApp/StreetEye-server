@@ -44,6 +44,23 @@ function meters(a: [number, number], b: [number, number]) {
 export function createMockService(clock: () => Date = () => new Date()) {
   const fixtures = catalog(clock());
   const reports = new Map<string, { actor: string; hash: string; observation: ReportInput; receipt: ReportReceipt }>();
+  const corrections = new Map<string,{hazard_type:string; corrected_at:string}>();
+  function readOwned(id:string, actor:string) {
+    const found = [...reports.values()].find(item => item.receipt.report_id === id && item.actor === actor);
+    if (!found) return fail(404,'NOT_FOUND','Report not found.');
+    const {receipt, observation} = found;
+    const original = observation.hazard_type ?? 'unknown';
+    const correction = corrections.get(id);
+    const editable = observation.source === 'manual' && original === 'unknown' && !correction;
+    const classification = {
+      report_id:id, hazard_id:receipt.hazard_id, eligibility:receipt.eligibility,
+      original_hazard_type:original, hazard_type:correction?.hazard_type ?? original,
+      corrected_at:correction?.corrected_at ?? null, applied_to_hazard:false,
+      editable_until:editable ? new Date(Date.parse(receipt.received_at)
+        + policy.experimental.report_type_edit_window_seconds*1000).toISOString() : null,
+    };
+    return {receipt: structuredClone(receipt), observation: structuredClone(observation), classification, photos: []};
+  }
   const verifications = new Map<string, { actor: string; hash: string; receipt: VerificationReceipt }>();
   function capacity() {
     if (reports.size + verifications.size >= 1000) fail(503, 'SERVICE_UNAVAILABLE', 'Mock memory limit reached; restart mock to reset fixtures.');
@@ -195,10 +212,15 @@ export function createMockService(clock: () => Date = () => new Date()) {
   return {
     config: () => structuredClone(policy), report, verification, getHazard, listHazards, getLandmark, snapshot,
     me: (actor: string) => ({ contributor_id: actor, role: 'rider', disabled: false }),
-    ownReport(id: string, actor: string) {
-      const found = [...reports.values()].find((item) => item.receipt.report_id === id && item.actor === actor);
-      if (!found) return fail(404, 'NOT_FOUND', 'Report not found.');
-      return { receipt: structuredClone(found.receipt), observation: structuredClone(found.observation), photos: [] };
+    ownReport: readOwned,
+    classifyReport(id:string, actor:string, type:string) {
+      const current = readOwned(id,actor).classification;
+      if (current.corrected_at && current.hazard_type===type) return current;
+      if (!current.editable_until) return fail(409,'REPORT_ALREADY_CLASSIFIED','Report cannot be classified again.');
+      const now = clock();
+      if (now.getTime() >= Date.parse(current.editable_until)) return fail(409,'EDIT_WINDOW_CLOSED','Edit window closed.');
+      corrections.set(id,{hazard_type:type,corrected_at:now.toISOString()});
+      return readOwned(id,actor).classification;
     },
   };
 }

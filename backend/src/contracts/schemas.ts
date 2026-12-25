@@ -58,7 +58,12 @@ export const schemas: Record<string, SchemaObject> = {
     discriminator: { propertyName: 'source', mapping: { manual: '#/components/schemas/ManualReportRequest', sensor_confirmed: '#/components/schemas/SensorReportRequest' } } },
   ReportReceipt: object({ ...resultCommon, report_id: uuid, source: enumeration('manual', 'sensor_confirmed'),
     hazard_id: nullable(uuid), eligible_for_alert: bool }),
-  Report: object({ receipt: ref('ReportReceipt'), observation: ref('ReportRequest'), photos: array(ref('ReportPhoto'), 20) }),
+  ReportClassificationRequest: object({hazard_type: enumeration('pothole','flood','roadwork')}),
+  ReportClassification: object({ report_id: uuid, hazard_id: nullable(uuid), hazard_type: hazardType,
+    original_hazard_type: hazardType, eligibility, corrected_at: nullable(timestamp),
+    editable_until: nullable(timestamp), applied_to_hazard: bool }),
+  Report: object({ receipt: ref('ReportReceipt'), observation: ref('ReportRequest'),
+    classification: ref('ReportClassification'), photos: array(ref('ReportPhoto'), 20) }),
   ReportPhoto: object({ photo_no: integer(1), mime_type: enumeration('image/jpeg', 'image/png', 'image/webp'),
     captured_at: nullable(timestamp), uploaded_at: timestamp, caption: nullable(text(1000)),
     moderation_status: enumeration('pending', 'approved', 'rejected'),
@@ -116,11 +121,11 @@ export const schemas: Record<string, SchemaObject> = {
   ClientConfig: object({ api_version: text(20), policy_version: text(80), confidence_policy_status: enumeration('draft'),
     limits: object(Object.fromEntries(Object.keys(limits).map((key) => [key, integer(1)]))),
     experimental: object({ max_accuracy_m: number(0), future_clock_skew_seconds: integer(), route_corridor_m: number(0),
-      quick_flag_timeout_seconds: integer(1), verification_timeout_seconds: integer(1) }) }),
+      quick_flag_timeout_seconds: integer(1), verification_timeout_seconds: integer(1), report_type_edit_window_seconds: integer(1) }) }),
 };
 
 export const policy = {
   api_version: 'v1', policy_version: 'be04-draft-1', confidence_policy_status: 'draft', limits,
   experimental: { max_accuracy_m: 30, future_clock_skew_seconds: 300, route_corridor_m: 50,
-    quick_flag_timeout_seconds: 4, verification_timeout_seconds: 5 },
+    quick_flag_timeout_seconds: 4, verification_timeout_seconds: 5, report_type_edit_window_seconds: 1800 },
 };
