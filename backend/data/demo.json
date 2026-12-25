@@ -167,31 +167,55 @@
     },
     {
       "key": "bk",
-      "source_ref": "StreetEye synthetic demo v1 / bk",
+      "source_ref": "StreetEye synthetic demo v1 / bk / StreetEye-mobile PR 27",
       "surveyed_at": null,
       "boundary": {
         "type": "Polygon",
         "coordinates": [
           [
             [
-              106.656,
-              10.7689
+              106.657,
+              10.77299
             ],
             [
-              106.6662,
-              10.7689
+              106.657,
+              10.77
             ],
             [
-              106.6662,
-              10.7788
+              106.6584,
+              10.7697
             ],
             [
-              106.656,
-              10.7788
+              106.6614,
+              10.7725
             ],
             [
-              106.656,
-              10.7689
+              106.6654,
+              10.7769
+            ],
+            [
+              106.665,
+              10.778
+            ],
+            [
+              106.6633,
+              10.7772
+            ],
+            [
+              106.6601,
+              10.7732
+            ],
+            [
+              106.6584,
+              10.7715
+            ],
+            [
+              106.6581,
+              10.773
+            ],
+            [
+              106.657,
+              10.77299
             ]
           ]
         ]
@@ -310,16 +334,12 @@
           [
             106.664659,
             10.777263
-          ],
-          [
-            106.664645,
-            10.777262
           ]
         ]
       },
       "hazards": [
         {
-          "key": "h1",
+          "key": "pothole",
           "position": [
             106.657818,
             10.771464
@@ -328,7 +348,7 @@
           "severity": "medium"
         },
         {
-          "key": "h2",
+          "key": "roadwork",
           "position": [
             106.660173,
             10.772186
@@ -337,7 +357,7 @@
           "severity": "medium"
         },
         {
-          "key": "h3",
+          "key": "flood",
           "position": [
             106.662459,
             10.774987
@@ -353,8 +373,8 @@
             106.658116,
             10.770422
           ],
-          "name": "Giao lộ Lý Thường Kiệt – Tô Hiến Thành",
-          "instruction": "Rẽ trái vào Tô Hiến Thành tại giao lộ phía trước",
+          "name": "Giao lộ Lý Thường Kiệt – Tô Hiến Thành (demo)",
+          "instruction": "Rẽ trái vào Tô Hiến Thành",
           "approach": 163.3,
           "exit": 75.3
         }

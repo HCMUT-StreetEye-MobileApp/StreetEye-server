@@ -68,6 +68,10 @@ export function mockControllers(service: MockService): Record<string, RequestHan
       receipt(response, service.report(parse<ReportInput>('ReportRequest', body), actor(response), scenario(response)));
     },
     getOwnReport: (request, response) => { response.json(service.ownReport(id(request, 'report_id'), actor(response))); },
+    classifyReport: (request, response) => {
+      const { hazard_type } = parse<{hazard_type:string}>('ReportClassificationRequest',request.body);
+      response.json(service.classifyReport(id(request,'report_id'),actor(response),hazard_type));
+    },
     listHazards: (request, response) => { response.json(service.listHazards(parse<HazardQuery>('HazardListQuery', { ...request.query }, true))); },
     getHazard: (request, response) => { response.json(service.getHazard(id(request, 'hazard_id'), mode(request))); },
     createVerification: (request, response) => {

@@ -59,17 +59,12 @@ export const schemas: Record<string, SchemaObject> = {
     discriminator: { propertyName: 'source', mapping: { manual: '#/components/schemas/ManualReportRequest', sensor_confirmed: '#/components/schemas/SensorReportRequest' } } },
   ReportReceipt: object({ ...resultCommon, report_id: uuid, source: enumeration('manual', 'sensor_confirmed'),
     hazard_id: nullable(uuid), eligible_for_alert: bool }),
-  Report: object({ receipt: ref('ReportReceipt'), observation: ref('ReportRequest'), photos: array(ref('ReportPhoto'), 20),
-    classification: ref('ReportClassification') }),
-  ReportClassification: {
-    ...object({ report_id: uuid, hazard_type: hazardType, original_hazard_type: hazardType,
-      corrected_at: nullable(timestamp), editable_until: nullable(timestamp), hazard_id: nullable(uuid), eligibility }),
-    description: 'Phân loại hiện tại. receipt và observation giữ bản gốc lúc gửi. editable_until chỉ có khi báo cáo còn unknown và chưa sửa; quá mốc này PATCH trả 409.',
-  },
-  ReportTypeCorrectionRequest: {
-    ...object({ hazard_type: enumeration('pothole', 'flood', 'roadwork') }),
-    description: 'Chỉ đổi unknown sang một loại đã biết, một lần. Gửi lại cùng loại là phát lại, khác loại trả 409.',
-  },
+  ReportClassificationRequest: object({hazard_type: enumeration('pothole','flood','roadwork')}),
+  ReportClassification: object({ report_id: uuid, hazard_id: nullable(uuid), hazard_type: hazardType,
+    original_hazard_type: hazardType, eligibility, corrected_at: nullable(timestamp),
+    editable_until: nullable(timestamp), applied_to_hazard: bool }),
+  Report: object({ receipt: ref('ReportReceipt'), observation: ref('ReportRequest'),
+    classification: ref('ReportClassification'), photos: array(ref('ReportPhoto'), 20) }),
   ReportPhoto: object({ photo_no: integer(1), mime_type: enumeration('image/jpeg', 'image/png', 'image/webp'),
     captured_at: nullable(timestamp), uploaded_at: timestamp, caption: nullable(text(1000)),
     moderation_status: enumeration('pending', 'approved', 'rejected'),
@@ -174,6 +169,6 @@ export const policy = {
   api_version: 'v1', policy_version: 'be04-draft-1', confidence_policy_status: 'draft', limits,
   experimental: { max_accuracy_m: 30, future_clock_skew_seconds: 300, route_corridor_m: 50,
     quick_flag_timeout_seconds: 4, verification_timeout_seconds: 5,
-    // Enforced by streeteye_private.report_type_edit_window() in migration 009. Keep both in step.
+    // Enforced by streeteye_private.classify_report() in migration 009. Keep both in step.
     report_type_edit_window_seconds: 1800 },
 };

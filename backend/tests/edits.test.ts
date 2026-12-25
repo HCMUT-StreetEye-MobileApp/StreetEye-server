@@ -30,23 +30,16 @@ function harness(who: Contributor, reply: Reply = undefined) {
 }
 const sqlError = (code: string) => Object.assign(new Error('database detail'), { code });
 const classification = { report_id: report, hazard_type: 'pothole', original_hazard_type: 'unknown',
-  corrected_at: '2026-12-23T03:04:00.000Z', editable_until: null, hazard_id: null, eligibility: 'needs_review' };
+  corrected_at: '2026-12-23T03:04:00.000Z', editable_until: null, hazard_id: null, eligibility: 'needs_review', applied_to_hazard: false };
 
 test('PATCH report type sends the owner, report, mode and type to the database', async () => {
-  const { api, calls } = harness(rider, { result: { replay: false, body: classification } });
+  const { api, calls } = harness(rider, { result: { ...classification, corrected_at: '2026-12-23T03:04:00+00:00' } });
   const response = await api.patch(`/api/v1/reports/${report.toUpperCase()}`).set(auth).send({ hazard_type: 'pothole' }).expect(200);
   assert.deepEqual(response.body, classification);
   assert.ok(validate('ReportClassification')(response.body));
-  assert.equal(response.headers['idempotency-replayed'], 'false');
   assert.equal(response.headers['cache-control'], 'no-store');
-  assert.match(calls[0]!.sql, /reclassify_report/);
+  assert.match(calls[0]!.sql, /classify_report/);
   assert.deepEqual(calls[0]!.args, [rider.contributor_id, report, 'demo', 'pothole']);
-});
-
-test('PATCH report type replays the same correction', async () => {
-  const { api } = harness(rider, { result: { replay: true, body: classification } });
-  const response = await api.patch(`/api/v1/reports/${report}`).set(auth).send({ hazard_type: 'pothole' }).expect(200);
-  assert.equal(response.headers['idempotency-replayed'], 'true');
 });
 
 test('PATCH report type rejects bad input before touching the database', async () => {
@@ -67,7 +60,8 @@ test('PATCH report type refuses disabled contributors', async () => {
   assert.equal(calls.length, 0);
 });
 
-for (const [code, status, error] of [['SE410', 409, 'EDIT_WINDOW_CLOSED'], ['SE412', 409, 'REPORT_ALREADY_CLASSIFIED'],
+for (const [code, status, error] of [['SE410', 409, 'REPORT_ALREADY_CLASSIFIED'], ['SE411', 409, 'EDIT_WINDOW_CLOSED'],
+  ['SE424', 422, 'INVALID_REQUEST'],
   ['SE404', 404, 'NOT_FOUND'], ['SE403', 403, 'FORBIDDEN'], ['XX000', 503, 'SERVICE_UNAVAILABLE']] as const) {
   test(`PATCH report type maps database ${code} to ${status} ${error}`, async () => {
     const { api } = harness(rider, sqlError(code));

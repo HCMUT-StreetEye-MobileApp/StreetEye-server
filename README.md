@@ -26,9 +26,13 @@ Không cần khóa để kiểm thử đơn vị, xem [Swagger UI](http://127.0.
 1. Sao chép `backend/.env.example` thành `backend/.env` nếu máy chưa có file. Đặt `SUPABASE_URL` là HTTPS origin, bật Anonymous Sign-ins nếu dùng phiên khách. Dùng khóa ký ES256/RS256. Giữ đồng hồ tự đồng bộ.
 2. Máy quản trị dùng `DIRECT_URL` session pooler 5432. Mã hóa ký tự đặc biệt trong mật khẩu theo URL. Giữ `DB_SSL=verify-full`, đặt `DB_SSL_CA_PATH=certs/server-ca.crt` nếu cần CA của dự án. Không thêm tham số SSL vào URL.
 3. Với DB mới, chạy `npm run db:status`, `npm run db:dry-run`, kiểm tra thay đổi rồi `npm run db:migrate`. Lần đầu cấp role, đặt URL pooler 6543 trong `DATABASE_URL` theo mẫu rồi dùng `npm run db:runtime` để cập nhật login hạn chế trong .env. Với DB đã cấp role, dùng URL hạn chế sẵn có. Chạy `npm run db:verify` và `npm run db:ready`.
-4. Chọn `DATA_MODE=demo`, chạy `npm run db:seed` một lần. Sau 24 giờ, chạy `npm run db:refresh-demo` trước lượt demo mới. Lệnh chỉ thêm đợt mới cho điểm mẫu hết hạn, không thay mốc rẽ hoặc sửa lịch sử. Cùng manifest và điểm còn hạn sẽ được bỏ qua. Mẫu ở trạng thái pending, chưa đủ bằng chứng để cảnh báo bằng giọng nói. Manifest có ba vùng: `dhqg` và `q10` dùng tọa độ minh họa; `bk` nằm trên tuyến VietMap thật từ cổng Bách Khoa (Lý Thường Kiệt) tới 300 Tô Hiến Thành, có ổ gà, công trình, ngập và mốc rẽ tại giao lộ, dùng cùng `tool/demo_drive.py` của app mobile. Khi manifest có vùng mới, chạy lại `npm run db:seed`: vùng đã có được bỏ qua. Không sửa vùng đã seed, vì lệnh sẽ dừng với lỗi đổi manifest.
+4. Chọn `DATA_MODE=demo`, chạy `npm run db:seed` để nhập các tuyến còn thiếu. Sau 24 giờ, chạy `npm run db:refresh-demo` trước lượt demo mới. Lệnh chỉ thêm đợt mới cho điểm mẫu hết hạn, giữ nguyên mốc rẽ và lịch sử. API có thể trả `alert_eligible=true` cho điểm `pending`. Khi đó ứng dụng cần giữ nhãn chưa xác minh.
+
+Tệp mẫu có ba tuyến trong hai khu vực. Tuyến `bk` khớp 28 tọa độ của [DemoTrip.q10 trên Mobile](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/blob/e250b71cc0343c2a8b78ccc86ab32fa0962caf1f/lib/services/demo/demo_trip.dart), từ cổng Bách Khoa đến 300 Tô Hiến Thành. Dùng `route_revision=demo-trip-q10-1` để đối chiếu. Tuyến `q10` cũ vẫn phục vụ các bài thử trước đó. Hai tuyến có thể cùng thấy một điểm trong hành lang tìm kiếm. Tọa độ và mức độ các chướng ngại chỉ dùng để mô phỏng. Khi manifest có vùng mới, chạy lại `npm run db:seed`: vùng đã có được bỏ qua. Không sửa vùng đã seed, vì lệnh sẽ dừng với lỗi đổi manifest.
 
 ## Tích hợp Android
+
+Ứng dụng Flutter đọc `STREETEYE_API`, `STREETEYE_DATA_MODE=demo`, `STREETEYE_SUPABASE_URL` và `STREETEYE_SUPABASE_ANON_KEY` khi build. Dùng publishable key của cùng dự án Supabase, bật đăng nhập ẩn danh. Chỉ truyền cấu hình phía client vào app. Giữ tệp môi trường máy chủ ở backend.
 
 - Trỏ base URL tới host chạy API. Emulator Android mặc định có thể dùng `http://10.0.2.2:3000` khi cấu hình debug cho phép. Bản phát hành dùng HTTPS. Lấy access token từ Supabase Auth phía app, truyền `Authorization: Bearer <access_token>` cho `/me`, báo cáo, ảnh riêng và xác nhận. Không dùng publishable key thay access token.
 - Đọc `GET /api/v1/config`. P1 lấy tuyến qua [bản đồ VietMap](#bản-đồ-vietmap) rồi gửi tuyến GeoJSON và hướng rẽ cho `POST /api/v1/route-snapshots`. Tọa độ theo thứ tự kinh độ, vĩ độ. StreetEye trả hazard và cue dọc tuyến. P3 chỉ cảnh báo khi đủ điều kiện và chưa hết hạn.
@@ -51,6 +55,14 @@ Server giữ khóa VietMap loại "default" và gọi VietMap Maps API v4 thay c
 ### Kiểm tra phiên và report qua HTTP
 
 Chạy `npm run integration:live` trên máy quản trị với môi trường demo, Supabase thật và đăng nhập khách đã bật. Lệnh mở server loopback, tạo tài khoản thử đánh dấu riêng, gọi `/me` đồng thời, refresh, đọc tuyến và dùng JWT vừa cấp để tạo, gửi lại và đọc report. Mỗi request có mã đối chiếu riêng. Giao dịch ghi dùng kết nối role runtime và được rollback trước khi dọn tài khoản. Nếu bị ngắt, dùng `npm run auth:live -- --cleanup-run <runId>` với đúng mã lượt thử. Lệnh chỉ kiểm tra luồng backend. Để chứng minh lưu bền trên APK, cần đọc lại một report demo đã commit sau khi đóng và mở app.
+
+### Phân loại sau chuyến đi
+
+Từ API 0.4.0 và migration 009, `GET /api/v1/reports/{report_id}` trả thêm `classification`. Nếu báo nhanh của mình còn loại `unknown` và chưa qua `editable_until`, gọi `PATCH /api/v1/reports/{report_id}` kèm Bearer token và JSON `{"hazard_type":"pothole"}`. Ba loại là `pothole`, `flood`, `roadwork`. Mốc 30 phút tính từ `received_at` được công bố qua `experimental.report_type_edit_window_seconds` của config.
+
+Máy chủ trả 200 cho lần sửa đầu và lần lặp lại cùng lựa chọn. Trả 409 với `REPORT_ALREADY_CLASSIFIED` khi đổi lần nữa hoặc với `EDIT_WINDOW_CLOSED` khi đã hết hạn. Đọc hoặc sửa báo cáo của người khác nhận 404. Quan sát và biên nhận ban đầu vẫn giữ nguyên. Ứng dụng dùng `classification.hazard_type` để hiển thị loại hiện tại.
+
+Chỉ đổi điểm trên bản đồ khi đó là điểm chưa rõ loại, đang chờ, còn hạn, do duy nhất báo cáo này tạo, chưa có phiếu và không xung đột với điểm cùng loại gần đó. Trường `applied_to_hazard` cho biết kết quả. Nếu điểm được đổi, hệ thống tính lại hạn từ lúc quan sát và chấm điểm lại. Báo cáo thiếu độ chính xác GPS vẫn chờ xem xét.
 
 ## Đăng nhập OTP email cho phiên khách
 
@@ -75,15 +87,6 @@ SMTP mặc định của Supabase chỉ gửi tới thành viên org và giới 
 
 Có thể làm tay trong Dashboard: Authentication → Emails → SMTP Settings, sửa ba mẫu trên theo `backend/src/modules/auth/email-config.ts`, rồi chỉnh Rate Limits.
 
-## Sửa loại báo cáo nhanh
-
-`PATCH /api/v1/reports/{report_id}` với body `{"hazard_type":"pothole"}` (hoặc `flood`, `roadwork`). Chỉ chủ báo cáo được sửa, chỉ khi loại hiện tại là `unknown`, chỉ một lần. Hạn sửa là `experimental.report_type_edit_window_seconds` trong `GET /api/v1/config` (1800 giây), tính từ `received_at`. Migration 009 áp dụng đúng hạn này.
-
-- 200 trả phân loại hiện tại. Gửi lại cùng loại cũng trả 200, kèm `Idempotency-Replayed: true`, nên app có thể đưa thao tác này vào outbox. Đổi sang loại khác trả 409 `REPORT_ALREADY_CLASSIFIED`. Quá hạn trả 409 `EDIT_WINDOW_CLOSED`. Báo cáo của người khác trả 404.
-- `receipt`, `observation` và `payload_hash` giữ nguyên bản gốc. Gửi lại `POST /reports` với payload cũ vẫn trả 200. `GET /reports/{id}` có thêm `classification` với loại hiện tại, loại gốc, `corrected_at` và `editable_until`. App dùng `editable_until` để ẩn nút sửa.
-- Báo cáo `unknown` không bao giờ được gộp vào điểm có sẵn, nên điểm mà nó gắn vào là điểm do chính nó tạo. Điểm đó đổi theo loại mới, hạn hiệu lực tính lại theo TTL của loại mới. Nếu điểm còn báo cáo khác, báo cáo rời điểm và chuyển `needs_review`. Server không chạy lại bước ghép điểm, nên điểm vừa đổi loại có thể trùng với một điểm cùng loại ở gần. Maintainer xử lý trường hợp này.
-- Mỗi lần sửa ghi một dòng vào `public.report_type_changes`. Bảng này chỉ được thêm, không được sửa.
-
 ## Duyệt ảnh bằng chứng
 
 Ảnh mới tải lên ở trạng thái `pending`. Chỉ ảnh `approved` xuất hiện trong `photos` của hazard, với URL evidence có hạn 15 phút. Contributor có `role=maintainer` duyệt qua API hoặc CLI. Cả hai gọi cùng hàm SQL, kiểm tra quyền maintainer trong DB và ghi lịch sử vào `public.photo_moderation_events`.
@@ -106,7 +109,7 @@ Migration 008 giữ bán kính tìm ứng viên 20 m, cùng loại, còn hạn v
 
 Điểm exp-v1 lấy bằng chứng hợp lệ mới nhất của từng người, giảm trọng số theo thời gian và sai số GPS. Từ hai người ủng hộ và 60 điểm mới chuyển active. Một phiếu đã hết không tự ẩn điểm active. Hết hạn bằng chứng khác với có xác nhận đã xử lý. Mỗi lượt khởi động server và mỗi phút có một lần thử tính lại tối đa 50 điểm đến hạn. DB giới hạn tần suất tính theo từng điểm và khóa job chạy đồng thời.
 
-Ảnh của báo cáo chỉ công khai sau khi maintainer kiểm tra nội dung và duyệt (xem [Duyệt ảnh bằng chứng](#duyệt-ảnh-bằng-chứng)). URL có hạn, thu hồi duyệt sẽ chặn lần tải kế tiếp. Kiểm thử `npm run offline:smoke` chạy trong giao dịch rollback. Kiểm thử này bao gồm thu hồi ảnh, duyệt qua API, sửa loại báo cáo, chuyển trạng thái, báo cáo đến muộn và đường song song. Thêm `-- --preview-pending` để thử cả các migration chưa áp dụng trong cùng giao dịch rollback.
+Ảnh của báo cáo chỉ công khai sau khi maintainer kiểm tra nội dung và duyệt (xem [Duyệt ảnh bằng chứng](#duyệt-ảnh-bằng-chứng)). URL có hạn, thu hồi duyệt sẽ chặn lần tải kế tiếp. Kiểm thử `npm run offline:smoke` chạy trong giao dịch rollback. Kiểm thử này bao gồm thu hồi ảnh, duyệt qua API, phân loại sau chuyến đi, chuyển trạng thái, báo cáo đến muộn và đường song song. Thêm `-- --preview-pending` để thử cả các migration chưa áp dụng trong cùng giao dịch rollback.
 
 ## Dữ liệu khảo sát và ảnh mốc
 

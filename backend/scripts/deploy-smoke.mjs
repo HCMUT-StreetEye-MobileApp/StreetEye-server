@@ -24,9 +24,28 @@ for(const region of samples.regions){
   const l=region.landmarks[0];
   const payload={route_revision:region.key,data_mode:'demo',offline:true,geometry:region.route,
     maneuvers:[{maneuver_id:'turn',location:{longitude:l.position[0],latitude:l.position[1]},approach_bearing:l.approach,exit_bearing:l.exit}]};
+  if(region.key==='bk'){
+    // Mirror Mobile DemoTrip.q10. The destination must not pick up the earlier turn.
+    payload.route_revision='demo-trip-q10-1';
+    payload.maneuvers[0].maneuver_id='demo-trip-q10-turn';
+    payload.maneuvers.push({maneuver_id:'demo-trip-q10-arrive',location:{longitude:106.664659,latitude:10.777263},
+      approach_bearing:52,exit_bearing:52});
+  }
   const result=await check('/api/v1/route-snapshots',payload);
-  assert.equal(result.route_revision,region.key);
-  assert.ok(result.hazards.length>0,'No demo points. Check demo seed expiry.');
-  assert.ok(result.turn_cues.length>0,'No turn cue');
+  assert.equal(result.route_revision,payload.route_revision);
+  // Nearby routes can share hazards. Extra points must not mask an expired seed.
+  for(const h of region.hazards){
+    assert.ok(result.hazards.some(point=>point.hazard_type===h.type &&
+      Math.abs(point.location.longitude-h.position[0])<0.00001 &&
+      Math.abs(point.location.latitude-h.position[1])<0.00001),region.key+' missing '+h.key+'. Check demo seed expiry.');
+  }
+  assert.equal(result.turn_cues.length,1);
+  const {maneuver_id,cue}=result.turn_cues[0];
+  assert.equal(maneuver_id,payload.maneuvers[0].maneuver_id);
+  assert.equal(cue.instruction_vi,l.instruction);
+  assert.ok(cue.images.every(image=>image.offline_allowed===true));
+  if(region.key==='bk'){
+    assert.deepEqual(result.cue_fallbacks,[{maneuver_id:'demo-trip-q10-arrive',reason:'NO_ELIGIBLE_CUE'}]);
+  }
   console.log(region.key,{hazards:result.hazards.length,cues:result.turn_cues.length});
 }

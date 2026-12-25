@@ -55,6 +55,45 @@ test('report retry canonicalizes property order/defaults/timestamps and rejects 
   await request(server).post('/api/v1/reports').set('Authorization', 'Bearer mock-rider-b').send(examples.manual).expect(201);
 });
 
+test('post-ride classification preserves the receipt, is owner-only and accepts identical retries', async () => {
+  const server=app();
+  const create=()=>request(server).post('/api/v1/reports').set('Authorization',auth).send(examples.manual);
+  const original=(await create().expect(201)).body;
+  const path='/api/v1/reports/'+original.report_id;
+  const patch=()=>request(server).patch(path).set('Authorization',auth);
+  const read=async()=>(await request(server).get(path).set('Authorization',auth).expect(200)).body;
+  const before=await read();
+  assert.equal(Date.parse(before.classification.editable_until)-Date.parse(original.received_at),1800000);
+  const change={hazard_type:'roadwork'};
+  await request(server).patch(path).send(change).expect(401);
+  await request(server).patch(path).set('Authorization','Bearer mock-rider-b').send(change).expect(404);
+  await patch().send({...change, score:99}).expect(422);
+  await patch().send({hazard_type:'unknown'}).expect(422);
+  await patch().send('hazard_type=flood').expect(415);
+  const saved=(await patch().send(change).expect(200)).body;
+  conforms('ReportClassification',saved);
+  assert.equal(saved.hazard_type,'roadwork');
+  assert.equal(saved.original_hazard_type,'unknown');
+  assert.equal(saved.editable_until,null);
+  assert.deepEqual((await patch().send(change).expect(200)).body,saved);
+  assert.equal((await patch().send({hazard_type:'flood'}).expect(409)).body.error.code,'REPORT_ALREADY_CLASSIFIED');
+  assert.deepEqual((await create().expect(200)).body,original);
+  assert.deepEqual(await read(),{...before,classification:saved});
+});
+
+test('classification window is exclusive at 30 minutes and sensor reports cannot be edited',async()=>{
+  let now=Date.parse(fixtureTime);
+  const server=createMockApp(()=>new Date(now));
+  const create=async(body:object)=>(await request(server).post('/api/v1/reports').set('Authorization',auth).send(body).expect(201)).body.report_id;
+  const edit=async(id:string)=>(await request(server).patch('/api/v1/reports/'+id).set('Authorization',auth)
+    .send({hazard_type:'pothole'}).expect(409)).body.error.code;
+  const manual=await create(examples.manual);
+  const sensor=await create({...examples.sensor,client_event_id:randomUUID(),confirmed_at:fixtureTime,hazard_type:'unknown'});
+  assert.equal(await edit(sensor),'REPORT_ALREADY_CLASSIFIED');
+  now+=1800_000;
+  assert.equal(await edit(manual),'EDIT_WINDOW_CLOSED');
+});
+
 test('report ownership is isolated and receipt contains no internal storage/hash/auth fields', async () => {
   const server = app();
   const submitted = await request(server).post('/api/v1/reports').set('Authorization', auth).send(examples.manual).expect(201);
