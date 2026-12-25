@@ -12,10 +12,33 @@
 | Render và dữ liệu mẫu | Lần gọi đầu tới health mất 19,895 giây. API trả gói tuyến trống điểm do hết hạn. Làm mới đúng 4 điểm demo rồi kiểm tra lại, mỗi vùng có 2 điểm và 1 chỉ dẫn. Thời gian đo ở máy gọi, chưa đủ để suy ra độ trễ trung bình. |
 | `npm run auth:render` | Phiên khách Supabase thật, 5 yêu cầu đồng thời cùng tài khoản, làm mới 200, báo cáo rỗng 422, đăng xuất rồi gọi lại 401. Tài khoản thử đã được dọn. |
 
+### Đối chiếu giữa Dart, Render và Supabase ngày 25/12
+
+[Backend 1c5256b](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-server/commit/1c5256b6750edd3ee5a37948f311d578c5c832f0) đã qua [GitHub Actions](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-server/actions/runs/51712810910). Render trả đúng mã phiên bản, DB sẵn sàng, OpenAPI 0.4.0 và cửa sổ sửa loại 1.800 giây. [Client Dart của nhóm](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/blob/5128cdbacbeaedaf750302dc1c126fcd4687875a/lib/services/offline/streeteye_api.dart) chạy trên máy tính và gọi HTTPS trực tiếp. Hẹn giờ từ phía client đến khi nhận được header. Mỗi dòng dưới đây là một lần gọi trong cùng lượt thử, chưa có thống kê về người dùng thực.
+
+| Thao tác | HTTP | Thời gian | Kết quả |
+| --- | --- | --- | --- |
+| Cấu hình | 200 | 436 ms | Client đọc được thời hạn |
+| Tuyến ĐHQG | 200 | 692 ms | Đúng revision, 2 điểm, 1 mốc |
+| Tuyến Quận 10 | 200 | 712 ms | Đúng revision, 2 điểm, 1 mốc |
+| Báo nhanh hết giờ | 201 | 1.101 ms | Một quan sát demo thiếu sai số, không tạo điểm trên bản đồ |
+| Đọc báo cáo | 200 | 300 ms | Chưa rõ loại, cho phép sửa |
+| Chọn ngập | 200 | 304 ms | Đã lưu loại mới |
+| Tạo lại client và gửi lại quan sát | 200 | 399 ms | Biên nhận cũ, có cờ replay |
+| Đọc lại phân loại | 200 | 287 ms | Loại gốc chưa rõ, loại hiện tại là ngập |
+| Chọn lại ngập | 200 | 354 ms | Nội dung phản hồi giữ nguyên |
+| Đổi sang công trình | 409 | 284 ms | `REPORT_ALREADY_CLASSIFIED` đúng dự kiến |
+
+Một kết nối DB riêng chạy [truy vấn đối chiếu](scripts/report-evidence.sql) sau khi ghi và xác nhận `reports=1, receipts=1, matches=1`. Đã dọn riêng tài khoản và dữ liệu thử. Kết quả xác nhận lưu bền qua API trong lượt thử. Chưa kiểm tra việc đóng, mở lại APK hoặc khôi phục phiên trên điện thoại.
+
+Hai lần dò Mapillary theo hướng mốc mẫu đều trả về danh sách rỗng. Không phê duyệt ảnh thay thế. Chờ tọa độ và nguồn khảo sát.
+
+Trên Windows, đồng hồ chậm xấp xỉ 11 giây. Yêu cầu local với token mới trả 401. Bản thử chờ 14 giây sau mỗi lần cấp token đã chạy đạt luồng đăng nhập, đọc tuyến, tạo, gửi lại, đọc báo cáo, rollback và đăng xuất với dung sai 5 giây. Luồng trực tiếp trên Render đạt ngay, không cần thêm thời gian chờ.
+
 ### Liên hệ với các issue Mobile
 
 - [#21](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/issues/21) và [#25](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/issues/25) liên quan đến lựa chọn tuyến. API phản hồi theo `route_revision` mà client gửi. Client cần bỏ phản hồi cũ và giữ đúng tuyến khi mất mạng.
-- [#24](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/issues/24) liên quan đến thời điểm hiện phiếu. Máy chủ đánh dấu `TOO_FAR` nếu khoảng cách vượt 30 m cộng sai số GPS hợp lệ. Phiếu đã nhận có thể chưa được tính điểm.
+- [#24](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/issues/24) liên quan đến thời điểm hiện phiếu. Máy chủ đánh dấu `TOO_FAR` nếu khoảng cách vượt 30 m cộng sai số GPS hợp lệ. Đã thử ở khoảng 95 m với sai số 4 m, phiếu không được tính điểm. Thử ở đúng vị trí thì được tính.
 - [#26](https://github.com/HCMUT-StreetEye-MobileApp/StreetEye-mobile/issues/26) liên quan đến hàng đợi. API đặt `Retry-After` mặc định 5 giây cho lỗi 503 và 60 giây cho 429, giữ nguyên giá trị đã chỉ định. Kiểm thử có trường hợp 300 giây. Phía app cần kiểm tra thời điểm gửi lại.
 
 ## Biên bản ngày 13/12/2026 · P5 · Môi trường demo

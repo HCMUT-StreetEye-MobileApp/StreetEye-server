@@ -91,7 +91,12 @@ try{
  const path='hazards/'+hid+'/verifications';
  const ack=(await post(path,body).expect(201)).body;assert.ok(validate('VerificationReceipt')(ack));
  assert.deepEqual((await post(path,body).expect(200)).body,ack);return ack;};
- await vote('still_present');await status('pending');
+ // Mobile #24: a warning 95 m ahead is not a valid post-pass confirmation.
+ const early=await vote('still_present',{position:{longitude:106.8015,latitude:10.88064}});
+ assert.deepEqual(early.reason_codes,['TOO_FAR']);
+ assert.equal(early.eligible_for_score,false);
+ await status('pending');
+ assert.equal((await vote('still_present')).eligible_for_score,true);await status('pending');
  actor=ids[1];await own().expect(404);await upload().expect(404);
  await vote('still_present');await status('active');
  const late=await vote('cleared',{observed_at:new Date(Date.now()-60000).toISOString()});assert.equal(late.effective_at_receipt,false);
